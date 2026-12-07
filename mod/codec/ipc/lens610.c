@@ -517,6 +517,13 @@ int lens610_uart_open(int ch, char *ttyAMA, int baudrate)
     else 
       return -1;  
   }
+  else if(strstr(ttyAMA, "ttyAMA1"))
+  {
+    if(_board_type == DMEB_QFN)
+      system("bspmm 0x11130030 0x1205; bspmm 0x11130034 0x1205;"); //UART1 MUX
+    else 
+      return -1;
+  }
   else 
     return -1;
     

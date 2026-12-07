@@ -57,13 +57,18 @@ static int stitch   = 0; // codec_ipc.vi.avs;
 #define PIC_WIDTH(w, h) \
           (w >= 8000)?PIC_8000x6000:\
           (w >= 7680)?PIC_7680x4320:\
-          (w >= 3840)?PIC_3840x2160:\
+          (w >= 4000)?PIC_4000x3000:\
+          (w >= 3840 && h >= 2160)?PIC_3840x2160:\
+          (w >= 3840 && h >= 1730)?PIC_3840X1730:\
+          (w >= 3200 && h >= 1440)?PIC_3200X1440:\
+          (w >= 2560 && h >= 1152)?PIC_2560X1152:\
           (w >= 2688 && h >= 1520)?PIC_2688x1520:\
           (w >= 2592 && h >= 1944)?PIC_2592x1944:\
           (w >= 2592 && h >= 1536)?PIC_2592x1536:\
           (w >= 2592 && h >= 1520)?PIC_2592x1520:\
           (w >= 2448 && h >= 2048)?PIC_2448x2048:\
           (w >= 1920)?PIC_1080P:\
+          (w >= 1904 && h >= 1520)?PIC_1904x1520:\
           (w >= 1280 && h >= 1024)?PIC_1280X1024:\
           (w >= 1280 && h >= 800)?PIC_1280X800:  \
           (w >= 1280)?PIC_720P: \
@@ -79,13 +84,18 @@ static int stitch   = 0; // codec_ipc.vi.avs;
 static gsf_resolu_t __pic_wh[PIC_BUTT] = {
       [PIC_8000x6000] = {0, 8000, 6000},
       [PIC_7680x4320] = {0, 7680, 4320},
+      [PIC_4000x3000] = {0, 4000, 3000},
       [PIC_3840x2160] = {0, 3840, 2160},
+      [PIC_3840X1730] = {0, 3840, 1730},
+      [PIC_3200X1440] = {0, 3200, 1440},
+      [PIC_2560X1152] = {0, 2560, 1152},
       [PIC_2688x1520] = {0, 2688, 1520},
       [PIC_2592x1944] = {0, 2592, 1944},
       [PIC_2592x1536] = {0, 2592, 1536},
       [PIC_2592x1520] = {0, 2592, 1520},
       [PIC_2448x2048] = {0, 2448, 2048},
       [PIC_1080P]     = {0, 1920, 1080},
+      [PIC_1904x1520] = {0, 1904, 1520},
       [PIC_1280X1024] = {0, 1280, 1024},
       [PIC_1280X800]  = {0, 1280, 800},
       [PIC_720P]      = {0, 1280, 720},
@@ -311,12 +321,15 @@ int venc_start(int start)
     return 0;
     
   // recv start;
-  printf("start >>> gsf_mpp_venc_recv s32Cnt:%d\n", st.s32Cnt);
-  gsf_mpp_venc_recv(&st);
+  if(st.s32Cnt > 0)
+  {
+    printf("start >>> gsf_mpp_venc_recv s32Cnt:%d\n", st.s32Cnt);
+    gsf_mpp_venc_recv(&st);
+  }
   return 0;
 }
 
-#define VPSS_BIND_VI(_i, _vip, _vich, _vpg, _en0, _en1, _sz0, _sz1) do{ \
+#define I_VIP_VICH_VPG_EN0_EN1(_i, _vip, _vich, _vpg, _en0, _en1, _sz0, _sz1) do{ \
       vpss[_i].VpssGrp=_vpg; vpss[_i].ViPipe=_vip; vpss[_i].ViChn=_vich;\
       vpss[_i].enable[0]=_en0;vpss[_i].enable[1]=_en1;\
       vpss[_i].enSize[0]=_sz0;vpss[_i].enSize[1]=_sz1;}while(0)
@@ -325,7 +338,20 @@ int venc_start(int start)
 
 void mpp_ini_3519d(gsf_mpp_cfg_t *cfg, gsf_rgn_ini_t *rgn_ini, gsf_venc_ini_t *venc_ini, gsf_mpp_vpss_t *vpss)
 {
-  sprintf(cfg->type, "%s", sstat_chipid()); // libcomm.so
+  char* chipid = sstat_chipid(); //libcomm.so
+  char* token = strstr(cfg->type, "_");
+  
+  if(token)
+  {
+    char board[32] = {0}; 
+    sscanf(token+1, "%s", board);
+    sprintf(cfg->type, "%s_%s", chipid, board);
+  }
+  else
+  {
+    sprintf(cfg->type, "%s", chipid);
+  }
+  
   printf("@@@@@@ %s @@@@@@\n", cfg->type);
   
   if(strstr(cfg->snsname, "os04a10") || strstr(cfg->snsname, "imx664"))
@@ -334,27 +360,29 @@ void mpp_ini_3519d(gsf_mpp_cfg_t *cfg, gsf_rgn_ini_t *rgn_ini, gsf_venc_ini_t *v
     if(strstr(cfg->type, "3516d500"))
     {
       cfg->lane = (cfg->snscnt>1)?2:0; cfg->wdr = 0; cfg->res = 4; cfg->fps = 30;
+      cfg->slave = 0;
     }
     else 
     {
       cfg->lane = (cfg->snscnt>2)?2:0; cfg->wdr = 0; cfg->res = 4; cfg->fps = 30;
-      cfg->slave = (cfg->snscnt>2)?1:0;
+      cfg->slave = 0;
     }
 
     if(stitch)
     {
+      cfg->slave = 1;
       rgn_ini->ch_num = 1; rgn_ini->st_num = 1;
       venc_ini->ch_num = 1; venc_ini->st_num = 1;
-      VPSS_BIND_VI(0, 0, 0, 0, 1, (1-1), PIC_1080P, PIC_640P);
+      I_VIP_VICH_VPG_EN0_EN1(0, 0, 0, 0, 1, (1-1), PIC_1080P, PIC_640P);
       return;
     }
     
     rgn_ini->ch_num = 1; rgn_ini->st_num = 2;
     venc_ini->ch_num = 1; venc_ini->st_num = 2;
-    VPSS_BIND_VI(0, 0, 0, 0, 1, 1, PIC_2688x1520, PIC_640P);
+    I_VIP_VICH_VPG_EN0_EN1(0, 0, 0, 0, 1, 1, PIC_2688x1520, PIC_640P);
     for(int i = 1; i < cfg->snscnt; i++)
     {
-      VPSS_BIND_VI(i, i, 0, i, 1, 1, PIC_2688x1520, PIC_640P);
+      I_VIP_VICH_VPG_EN0_EN1(i, i, 0, i, 1, 1, PIC_2688x1520, PIC_640P);
       rgn_ini->ch_num++;
       venc_ini->ch_num++;
     }
@@ -365,7 +393,7 @@ void mpp_ini_3519d(gsf_mpp_cfg_t *cfg, gsf_rgn_ini_t *rgn_ini, gsf_venc_ini_t *v
         cfg->lane = 2;
         cfg->slave = 0;
       }
-      VPSS_BIND_VI(venc_ini->ch_num, venc_ini->ch_num, 0, venc_ini->ch_num, 1, 1, SECOND_HIRES(cfg->second), SECOND_LORES(cfg->second));
+      I_VIP_VICH_VPG_EN0_EN1(venc_ini->ch_num, venc_ini->ch_num, 0, venc_ini->ch_num, 1, 1, SECOND_HIRES(cfg->second), SECOND_LORES(cfg->second));
       rgn_ini->ch_num++;
       venc_ini->ch_num++;
     }
@@ -386,17 +414,17 @@ void mpp_ini_3519d(gsf_mpp_cfg_t *cfg, gsf_rgn_ini_t *rgn_ini, gsf_venc_ini_t *v
         
     rgn_ini->ch_num = 1; rgn_ini->st_num = 2;
     venc_ini->ch_num = 1; venc_ini->st_num = 2;
-    VPSS_BIND_VI(0, 0, 0, 0, 1, 1, PIC_2448x2048, PIC_640P);
+    I_VIP_VICH_VPG_EN0_EN1(0, 0, 0, 0, 1, 1, PIC_2448x2048, PIC_640P);
     for(int i = 1; i < cfg->snscnt; i++)
     {
-        VPSS_BIND_VI(i, i, 0, i, 1, 1, PIC_2448x2048, PIC_640P);
+        I_VIP_VICH_VPG_EN0_EN1(i, i, 0, i, 1, 1, PIC_2448x2048, PIC_640P);
         rgn_ini->ch_num++;
         venc_ini->ch_num++;
     } 
     if(cfg->snscnt == 1 && cfg->second)
     {
         rgn_ini->ch_num = venc_ini->ch_num = 2;
-        VPSS_BIND_VI(1, 1, 0, 1, 1, 1, SECOND_HIRES(cfg->second), SECOND_LORES(cfg->second));
+        I_VIP_VICH_VPG_EN0_EN1(1, 1, 0, 1, 1, 1, SECOND_HIRES(cfg->second), SECOND_LORES(cfg->second));
     }
     return;
   }
@@ -406,10 +434,10 @@ void mpp_ini_3519d(gsf_mpp_cfg_t *cfg, gsf_rgn_ini_t *rgn_ini, gsf_venc_ini_t *v
     cfg->lane = 0; cfg->wdr = 0; cfg->res = 2; cfg->fps = (codec_ipc.vi.fps>0)?codec_ipc.vi.fps:30;
     rgn_ini->ch_num = 1; rgn_ini->st_num = 2;
     venc_ini->ch_num = 1; venc_ini->st_num = 2;
-    VPSS_BIND_VI(0, 0, 0, 0, 1, 1, PIC_1080P, PIC_640P);
+    I_VIP_VICH_VPG_EN0_EN1(0, 0, 0, 0, 1, 1, PIC_1080P, PIC_640P);
     if(cfg->snscnt > 1)
     {
-        VPSS_BIND_VI(1, 1, 0, 1, 1, 1, PIC_1080P, PIC_640P);
+        I_VIP_VICH_VPG_EN0_EN1(1, 1, 0, 1, 1, 1, PIC_1080P, PIC_640P);
         rgn_ini->ch_num++;
         venc_ini->ch_num++;
     }
@@ -417,7 +445,7 @@ void mpp_ini_3519d(gsf_mpp_cfg_t *cfg, gsf_rgn_ini_t *rgn_ini, gsf_venc_ini_t *v
     {
         rgn_ini->ch_num = venc_ini->ch_num = 2;
         rgn_ini->st_num = venc_ini->st_num = 2;
-        VPSS_BIND_VI(1, 1, 0, 1, 1, 1, SECOND_HIRES(cfg->second), SECOND_LORES(cfg->second));
+        I_VIP_VICH_VPG_EN0_EN1(1, 1, 0, 1, 1, 1, SECOND_HIRES(cfg->second), SECOND_LORES(cfg->second));
     }
     return;
   }
@@ -439,16 +467,16 @@ void mpp_ini_3519d(gsf_mpp_cfg_t *cfg, gsf_rgn_ini_t *rgn_ini, gsf_venc_ini_t *v
     {
       rgn_ini->ch_num = 1; rgn_ini->st_num = 1;
       venc_ini->ch_num = 1; venc_ini->st_num = 1;
-      VPSS_BIND_VI(0, 0, 0, 0, 1, (1-1), PIC_1080P, PIC_640P);
+      I_VIP_VICH_VPG_EN0_EN1(0, 0, 0, 0, 1, (1-1), PIC_1080P, PIC_640P);
       return;
     }
     
     rgn_ini->ch_num = 1; rgn_ini->st_num = 2;
     venc_ini->ch_num = 1; venc_ini->st_num = 2;
-    VPSS_BIND_VI(0, 0, 0, 0, 1, 1, PIC_1080P, PIC_640P);
+    I_VIP_VICH_VPG_EN0_EN1(0, 0, 0, 0, 1, 1, PIC_1080P, PIC_640P);
     if(cfg->snscnt > 1)
     {
-        VPSS_BIND_VI(1, 1, 0, 1, 1, 1, PIC_1080P, PIC_640P);
+        I_VIP_VICH_VPG_EN0_EN1(1, 1, 0, 1, 1, 1, PIC_1080P, PIC_640P);
         rgn_ini->ch_num++;
         venc_ini->ch_num++;
     }
@@ -456,7 +484,7 @@ void mpp_ini_3519d(gsf_mpp_cfg_t *cfg, gsf_rgn_ini_t *rgn_ini, gsf_venc_ini_t *v
     {
         rgn_ini->ch_num = venc_ini->ch_num = 2;
         rgn_ini->st_num = venc_ini->st_num = 2;
-        VPSS_BIND_VI(1, 1, 0, 1, 1, 1, SECOND_HIRES(cfg->second), SECOND_LORES(cfg->second));
+        I_VIP_VICH_VPG_EN0_EN1(1, 1, 0, 1, 1, 1, SECOND_HIRES(cfg->second), SECOND_LORES(cfg->second));
     }
     return;
   }
@@ -469,16 +497,16 @@ void mpp_ini_3519d(gsf_mpp_cfg_t *cfg, gsf_rgn_ini_t *rgn_ini, gsf_venc_ini_t *v
     venc_ini->ch_num = 4; venc_ini->st_num = 2;
     
     //4CH-AHD
-    VPSS_BIND_VI(0, 3, 0, 0, 1, 1, PIC_1080P, PIC_640P);
-    VPSS_BIND_VI(1, 4, 0, 1, 1, 1, PIC_1080P, PIC_640P);
-    VPSS_BIND_VI(2, 5, 0, 2, 1, 1, PIC_1080P, PIC_640P);
-    VPSS_BIND_VI(3, 6, 0, 3, 1, 1, PIC_1080P, PIC_640P);
+    I_VIP_VICH_VPG_EN0_EN1(0, 3, 0, 0, 1, 1, PIC_1080P, PIC_640P);
+    I_VIP_VICH_VPG_EN0_EN1(1, 4, 0, 1, 1, 1, PIC_1080P, PIC_640P);
+    I_VIP_VICH_VPG_EN0_EN1(2, 5, 0, 2, 1, 1, PIC_1080P, PIC_640P);
+    I_VIP_VICH_VPG_EN0_EN1(3, 6, 0, 3, 1, 1, PIC_1080P, PIC_640P);
     
     //6CH-AHD
     if(cfg->snscnt > 1)
     {
-      VPSS_BIND_VI(4, -1, 0, 4, 1, 1, PIC_1080P, PIC_640P);
-      VPSS_BIND_VI(5, -1, 0, 5, 1, 1, PIC_1080P, PIC_640P);
+      I_VIP_VICH_VPG_EN0_EN1(4, -1, 0, 4, 1, 1, PIC_1080P, PIC_640P);
+      I_VIP_VICH_VPG_EN0_EN1(5, -1, 0, 5, 1, 1, PIC_1080P, PIC_640P);
       rgn_ini->ch_num = 6;
       venc_ini->ch_num= 6;
     }
@@ -493,7 +521,7 @@ void mpp_ini_3519d(gsf_mpp_cfg_t *cfg, gsf_rgn_ini_t *rgn_ini, gsf_venc_ini_t *v
     {
       rgn_ini->ch_num = 1; rgn_ini->st_num = 1;
       venc_ini->ch_num = 1; venc_ini->st_num = 1;
-      VPSS_BIND_VI(0, 0, 0, 0, 1, (1-1), PIC_1080P, PIC_640P);
+      I_VIP_VICH_VPG_EN0_EN1(0, 0, 0, 0, 1, (1-1), PIC_1080P, PIC_640P);
       return;
     }
     
@@ -501,10 +529,10 @@ void mpp_ini_3519d(gsf_mpp_cfg_t *cfg, gsf_rgn_ini_t *rgn_ini, gsf_venc_ini_t *v
     venc_ini->ch_num = 4; venc_ini->st_num = 1;
     
     //4CH-th640
-    VPSS_BIND_VI(0, 3, 0, 0, 1, (1-1), PIC_512P, PIC_512P);
-    VPSS_BIND_VI(1, 4, 0, 1, 1, (1-1), PIC_512P, PIC_512P);
-    VPSS_BIND_VI(2, 5, 0, 2, 1, (1-1), PIC_512P, PIC_512P);
-    VPSS_BIND_VI(3, 6, 0, 3, 1, (1-1), PIC_512P, PIC_512P);
+    I_VIP_VICH_VPG_EN0_EN1(0, 3, 0, 0, 1, (1-1), PIC_512P, PIC_512P);
+    I_VIP_VICH_VPG_EN0_EN1(1, 4, 0, 1, 1, (1-1), PIC_512P, PIC_512P);
+    I_VIP_VICH_VPG_EN0_EN1(2, 5, 0, 2, 1, (1-1), PIC_512P, PIC_512P);
+    I_VIP_VICH_VPG_EN0_EN1(3, 6, 0, 3, 1, (1-1), PIC_512P, PIC_512P);
     
     return;
   }
@@ -517,10 +545,10 @@ void mpp_ini_3519d(gsf_mpp_cfg_t *cfg, gsf_rgn_ini_t *rgn_ini, gsf_venc_ini_t *v
     rgn_ini->ch_num = 1; rgn_ini->st_num = 2;
     venc_ini->ch_num = 1; venc_ini->st_num = 2;
     
-    VPSS_BIND_VI(0, 0, 0, 0, 1, 1, PIC_1080P, PIC_640P);
+    I_VIP_VICH_VPG_EN0_EN1(0, 0, 0, 0, 1, 1, PIC_1080P, PIC_640P);
     if(cfg->snscnt > 1)
     {
-        VPSS_BIND_VI(1, 1, 0, 1, 1, 1, PIC_1080P, PIC_640P);
+        I_VIP_VICH_VPG_EN0_EN1(1, 1, 0, 1, 1, 1, PIC_1080P, PIC_640P);
         rgn_ini->ch_num++;
         venc_ini->ch_num++;
     }
@@ -528,7 +556,7 @@ void mpp_ini_3519d(gsf_mpp_cfg_t *cfg, gsf_rgn_ini_t *rgn_ini, gsf_venc_ini_t *v
     {
         rgn_ini->ch_num = venc_ini->ch_num = 2;
         rgn_ini->st_num = venc_ini->st_num = 2;
-        VPSS_BIND_VI(1, 1, 0, 1, 1, 1, SECOND_HIRES(cfg->second), SECOND_LORES(cfg->second));
+        I_VIP_VICH_VPG_EN0_EN1(1, 1, 0, 1, 1, 1, SECOND_HIRES(cfg->second), SECOND_LORES(cfg->second));
     }
     return;
   }
@@ -536,16 +564,18 @@ void mpp_ini_3519d(gsf_mpp_cfg_t *cfg, gsf_rgn_ini_t *rgn_ini, gsf_venc_ini_t *v
   if(strstr(cfg->snsname, "imx586"))
   {
     // imx586-0-0-48-5
-    cfg->lane = 0; cfg->wdr = 0; cfg->fps =(codec_ipc.vi.fps>0)?codec_ipc.vi.fps:5;
-    cfg->res  = (cfg->fps == 5)?48:8;
+    cfg->lane = 0; cfg->wdr = 0; cfg->fps =(codec_ipc.vi.fps>0)?codec_ipc.vi.fps:30;
+    cfg->res  = (codec_ipc.vi.res>0)?codec_ipc.vi.res:8;
     rgn_ini->ch_num = 1; rgn_ini->st_num = 2;
     venc_ini->ch_num = 1; venc_ini->st_num = 2;
-    VPSS_BIND_VI(0, 0, 0, 0, 1, 1, (cfg->res == 48)?PIC_8000x6000:PIC_3840x2160, PIC_640P);
-    //VPSS_BIND_VI(0, 0, 0, 0, 1, 0, (cfg->res == 48)?PIC_8000x6000:PIC_3840x2160, PIC_640P);
+    I_VIP_VICH_VPG_EN0_EN1(0, 0, 0, 0, 1, 1
+            , (cfg->res==48)?PIC_8000x6000:/*(cfg->res==12)?PIC_4000x3000:*/PIC_3840x2160
+            , PIC_1080P);
     if(cfg->snscnt > 1)
     {
-        // os08a20-0-0-8-30
-        VPSS_BIND_VI(1, 1, 0, 1, 1, 1, (cfg->res == 48)?PIC_8000x6000:PIC_3840x2160, PIC_640P);
+        I_VIP_VICH_VPG_EN0_EN1(1, 1, 0, 1, 1, 1
+            , (cfg->res==48)?PIC_8000x6000:/*(cfg->res==12)?PIC_4000x3000:*/PIC_3840x2160
+            , PIC_1080P);
         rgn_ini->ch_num++;
         venc_ini->ch_num++;
     }
@@ -553,7 +583,7 @@ void mpp_ini_3519d(gsf_mpp_cfg_t *cfg, gsf_rgn_ini_t *rgn_ini, gsf_venc_ini_t *v
     {
         rgn_ini->ch_num = venc_ini->ch_num = 2;
         rgn_ini->st_num = venc_ini->st_num = 2;
-        VPSS_BIND_VI(1, 1, 0, 1, 1, 1, SECOND_HIRES(cfg->second), SECOND_LORES(cfg->second));
+        I_VIP_VICH_VPG_EN0_EN1(1, 1, 0, 1, 1, 1, SECOND_HIRES(cfg->second), SECOND_LORES(cfg->second));
     }
     return;
   }
@@ -563,10 +593,10 @@ void mpp_ini_3519d(gsf_mpp_cfg_t *cfg, gsf_rgn_ini_t *rgn_ini, gsf_venc_ini_t *v
     cfg->lane = 0; cfg->wdr = 0; cfg->res = 1; cfg->fps = 24;
     rgn_ini->ch_num = 1; rgn_ini->st_num = 2;
     venc_ini->ch_num = 1; venc_ini->st_num = 2;
-    VPSS_BIND_VI(0, 0, 0, 0, 1, 1, PIC_1280X800, PIC_640P);
+    I_VIP_VICH_VPG_EN0_EN1(0, 0, 0, 0, 1, 1, PIC_1280X800, PIC_640P);
     if(cfg->snscnt > 1)
     {
-        VPSS_BIND_VI(1, 1, 0, 1, 1, 1, PIC_1280X800, PIC_640P);
+        I_VIP_VICH_VPG_EN0_EN1(1, 1, 0, 1, 1, 1, PIC_1280X800, PIC_640P);
         rgn_ini->ch_num++;
         venc_ini->ch_num++;
     }
@@ -574,7 +604,7 @@ void mpp_ini_3519d(gsf_mpp_cfg_t *cfg, gsf_rgn_ini_t *rgn_ini, gsf_venc_ini_t *v
     {
         rgn_ini->ch_num = venc_ini->ch_num = 2;
         rgn_ini->st_num = venc_ini->st_num = 2;
-        VPSS_BIND_VI(1, 1, 0, 1, 1, 1, SECOND_HIRES(cfg->second), SECOND_LORES(cfg->second));
+        I_VIP_VICH_VPG_EN0_EN1(1, 1, 0, 1, 1, 1, SECOND_HIRES(cfg->second), SECOND_LORES(cfg->second));
     }
     return;
   }
@@ -583,13 +613,19 @@ void mpp_ini_3519d(gsf_mpp_cfg_t *cfg, gsf_rgn_ini_t *rgn_ini, gsf_venc_ini_t *v
   // os08a20-2-0-2-30
   if(codec_ipc.vi.res==2)
   {
-    cfg->lane = 2; cfg->wdr = 0; cfg->res = 2; cfg->fps = (codec_ipc.vi.fps>0)?codec_ipc.vi.fps:30;
+    cfg->lane = 0; cfg->wdr = 0; cfg->res = 2; cfg->fps = (codec_ipc.vi.fps>0)?codec_ipc.vi.fps:30;  
+    
+    if(strstr(cfg->snsname, "os08a20"))
+    {  
+      cfg->lane = 2;//os08a20-2-0-2-30 
+    }
+    
     rgn_ini->ch_num = 1; rgn_ini->st_num = 2;
     venc_ini->ch_num = 1; venc_ini->st_num = 2;
-    VPSS_BIND_VI(0, 0, 0, 0, 1, 1, PIC_1080P, PIC_640P);
+    I_VIP_VICH_VPG_EN0_EN1(0, 0, 0, 0, 1, 1, PIC_1080P, PIC_640P);
     if(cfg->snscnt > 1)
     {
-        VPSS_BIND_VI(1, 1, 0, 1, 1, 1, PIC_1080P, PIC_640P);
+        I_VIP_VICH_VPG_EN0_EN1(1, 1, 0, 1, 1, 1, PIC_1080P, PIC_640P);
         rgn_ini->ch_num++;
         venc_ini->ch_num++;
     }
@@ -597,7 +633,7 @@ void mpp_ini_3519d(gsf_mpp_cfg_t *cfg, gsf_rgn_ini_t *rgn_ini, gsf_venc_ini_t *v
     {
         rgn_ini->ch_num = venc_ini->ch_num = 2;
         rgn_ini->st_num = venc_ini->st_num = 2;
-        VPSS_BIND_VI(1, 1, 0, 1, 1, 1, SECOND_HIRES(cfg->second), SECOND_LORES(cfg->second));
+        I_VIP_VICH_VPG_EN0_EN1(1, 1, 0, 1, 1, 1, SECOND_HIRES(cfg->second), SECOND_LORES(cfg->second));
     }
     return;
   }
@@ -608,15 +644,15 @@ void mpp_ini_3519d(gsf_mpp_cfg_t *cfg, gsf_rgn_ini_t *rgn_ini, gsf_venc_ini_t *v
   venc_ini->ch_num = 1; venc_ini->st_num = 2;
   
   #if 1 //maohw
-  VPSS_BIND_VI(0, 0, 0, 0, 1, 1, PIC_3840x2160, PIC_640P);
+  //I_VIP_VICH_VPG_EN0_EN1(0, 0, 0, 0, 1, 1, PIC_3840x2160, PIC_720P);
+  I_VIP_VICH_VPG_EN0_EN1(0, 0, 0, 0, 1, 1, PIC_3840x2160, PIC_1080P);
   #else
-  VPSS_BIND_VI(0, 0, 0, 0, 1, 1, PIC_3840x2160, PIC_1080P);
+  I_VIP_VICH_VPG_EN0_EN1(0, 0, 0, 0, 1, (1-1), PIC_3840x2160, PIC_640P);
   //vpss[0].enable[2]= 1; vpss[0].enSize[2]= PIC_640P;
   #endif
   if(cfg->snscnt > 1)
   {
-      // os08a20-0-0-8-30
-      VPSS_BIND_VI(1, 1, 0, 1, 1, 1, PIC_3840x2160, PIC_640P);
+      I_VIP_VICH_VPG_EN0_EN1(1, 1, 0, 1, 1, 1, PIC_3840x2160, PIC_640P);
       rgn_ini->ch_num++;
       venc_ini->ch_num++;
   }
@@ -624,7 +660,7 @@ void mpp_ini_3519d(gsf_mpp_cfg_t *cfg, gsf_rgn_ini_t *rgn_ini, gsf_venc_ini_t *v
   {
       rgn_ini->ch_num = venc_ini->ch_num = 2;
       rgn_ini->st_num = venc_ini->st_num = 2;
-      VPSS_BIND_VI(1, 1, 0, 1, 1, 1, SECOND_HIRES(cfg->second), SECOND_LORES(cfg->second));
+      I_VIP_VICH_VPG_EN0_EN1(1, 1, 0, 1, 1, 1, SECOND_HIRES(cfg->second), SECOND_LORES(cfg->second));
   }
 }
 #endif
@@ -706,6 +742,7 @@ int mpp_start(gsf_bsp_def_t *def)
     //only used sensor[0];
     strcpy(cfg.snsname, def->board.sensor[0]);
     cfg.snscnt = def->board.snscnt;
+    strcpy(cfg.type, def->board.type);
     cfg.dis = codec_ipc.vi.dis;
     stitch = codec_ipc.vi.avs;
 
@@ -725,7 +762,7 @@ int mpp_start(gsf_bsp_def_t *def)
       //SECOND-UVC
       if(cfg.second == 4)
       {
-        VPSS_BIND_VI(1, -1, 0, (1+0), 1, 0, SECOND_HIRES(cfg.second), SECOND_LORES(cfg.second));
+        I_VIP_VICH_VPG_EN0_EN1(1, -1, 0, (1+0), 1, 0, SECOND_HIRES(cfg.second), SECOND_LORES(cfg.second));
       }
       
     }while(0);
@@ -762,7 +799,18 @@ int mpp_start(gsf_bsp_def_t *def)
     if(stitch)
     {
       vi.stStitchGrpAttr.stitch_en = HI_TRUE;
-      vi.stStitchGrpAttr.pipe_num = strstr(cfg.snsname, "imx664")?3:4;
+      if(cfg.snscnt == 2)
+      {
+        vi.stStitchGrpAttr.pipe_num = 2;
+      }
+      else if(cfg.snscnt == 3)
+      {
+        vi.stStitchGrpAttr.pipe_num = 3;
+      }
+      else 
+      {
+        vi.stStitchGrpAttr.pipe_num = 4;
+      }
     }
     
     gsf_mpp_vi_start(&vi);
@@ -871,7 +919,8 @@ int vo_start()
       if(stitch)
       {
         //stitch layout;
-        ly = VO_LAYOUT_1X2;
+        //ly = VO_LAYOUT_1X2;
+          ly = VO_LAYOUT_1MUX;
       }
       
       gsf_mpp_vo_layout(VOLAYER_HD0, ly, NULL);
@@ -1000,6 +1049,18 @@ int main_start(gsf_bsp_def_t *bsp_def)
       }
       printf("GSF_MPP_ISP_CTL_DIS bEnable: %d, enMode: %d, enPdtType: %d\n", dis.bEnable, dis.enMode, dis.enPdtType);
       gsf_mpp_isp_ctl(0, GSF_MPP_ISP_CTL_DIS, &dis);
+    }
+    
+    if(strstr(p_cfg->snsname, "imx586") && p_cfg->res == 12)
+    {
+      hi_vpss_crop_info stcrop;
+      stcrop.enable = 1;
+      stcrop.crop_mode = OT_COORD_ABS;
+      stcrop.crop_rect.x = HI_ALIGN_UP((4000-3840)/2, 2);
+      stcrop.crop_rect.y = HI_ALIGN_UP((3000-2160)/2, 2);
+      stcrop.crop_rect.width = 3840;
+      stcrop.crop_rect.height = 2160;
+      gsf_mpp_vpss_ctl(0, GSF_MPP_VPSS_CTL_CROP, &stcrop);
     }
     
     return 0;

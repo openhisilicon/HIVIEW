@@ -44,6 +44,7 @@
 #define OB_HEIGHT_START 0
 #define IMX347_OB_HEIGHT_END 20
 #define IMX485_OB_HEIGHT_END 20
+#define IMX415_OB_HEIGHT_END 0
 #define THERMO_WIDTH_400 400
 #define THERMO_HEIGHT_308 308
 #define THERMO_WIDTH_384 384
@@ -120,6 +121,56 @@ static combo_dev_attr_t g_mipi_4lane_chn0_sensor_os04a10_12bit_4m_nowdr_attr = {
         {0, 1, 2, 3, -1, -1, -1, -1}
     }
 };
+
+
+static combo_dev_attr_t g_mipi_4lane_chn0_sensor_sc285sl_10bit_2m_nowdr_attr = {
+    .devno = 0,
+    .input_mode = INPUT_MODE_MIPI,
+    .data_rate  = MIPI_DATA_RATE_X1,
+    .img_rect   = {0, 0, WIDTH_1920, HEIGHT_1080},
+    .mipi_attr  = {
+        DATA_TYPE_RAW_10BIT,
+        HI_MIPI_WDR_MODE_NONE,
+        {0, 1, 2, 3, -1, -1, -1, -1}
+    }
+};
+
+static combo_dev_attr_t g_mipi_4lane_chn0_sensor_sc285sl_10bit_2m_nowdr_dev2_attr = {
+    .devno = 2,
+    .input_mode = INPUT_MODE_MIPI,
+    .data_rate  = MIPI_DATA_RATE_X1,
+    .img_rect   = {0, 0, WIDTH_1920, HEIGHT_1080},
+    .mipi_attr  = {
+        DATA_TYPE_RAW_10BIT,
+        OT_MIPI_WDR_MODE_NONE,
+        {4, 5, 6, 7, -1, -1, -1, -1}
+    }
+};
+
+static combo_dev_attr_t g_mipi_4lane_chn0_sensor_sc538hgs_10bit_5m_nowdr_attr = {
+    .devno = 0,
+    .input_mode = INPUT_MODE_MIPI,
+    .data_rate  = MIPI_DATA_RATE_X1,
+    .img_rect   = {0, 0, 2448, 2048},
+    .mipi_attr  = {
+        DATA_TYPE_RAW_10BIT,
+        HI_MIPI_WDR_MODE_NONE,
+        {0, 1, 2, 3, -1, -1, -1, -1}
+    }
+};
+
+static combo_dev_attr_t g_mipi_4lane_chn0_sensor_sc538hgs_10bit_5m_nowdr_dev2_attr = {
+    .devno = 2,
+    .input_mode = INPUT_MODE_MIPI,
+    .data_rate  = MIPI_DATA_RATE_X1,
+    .img_rect   = {0, 0, 2448, 2048},
+    .mipi_attr  = {
+        DATA_TYPE_RAW_10BIT,
+        OT_MIPI_WDR_MODE_NONE,
+        {4, 5, 6, 7, -1, -1, -1, -1}
+    }
+};
+
 
 static combo_dev_attr_t g_mipi_4lane_chn0_sensor_sc450ai_10bit_4m_nowdr_attr = {
     .devno = 0,
@@ -324,6 +375,14 @@ static hi_void sample_comm_vi_get_mipi_attr(sample_sns_type sns_type, combo_dev_
 {
     hi_u32 ob_height = OB_HEIGHT_START;
     switch (sns_type) {
+        case SC285SL_MIPI_2M_90FPS_10BIT:
+            (hi_void)memcpy_s(combo_attr, sizeof(combo_dev_attr_t),
+                &g_mipi_4lane_chn0_sensor_sc285sl_10bit_2m_nowdr_attr, sizeof(combo_dev_attr_t));
+            break;
+        case SC538HGS_MIPI_5M_80FPS_10BIT:
+            (hi_void)memcpy_s(combo_attr, sizeof(combo_dev_attr_t),
+                &g_mipi_4lane_chn0_sensor_sc538hgs_10bit_5m_nowdr_attr, sizeof(combo_dev_attr_t));
+            break;
         case SC450AI_MIPI_4M_30FPS_10BIT:
             (hi_void)memcpy_s(combo_attr, sizeof(combo_dev_attr_t),
                 &g_mipi_4lane_chn0_sensor_sc450ai_10bit_4m_nowdr_attr, sizeof(combo_dev_attr_t));
@@ -353,7 +412,11 @@ static hi_void sample_comm_vi_get_mipi_attr(sample_sns_type sns_type, combo_dev_
             (hi_void)memcpy_s(combo_attr, sizeof(combo_dev_attr_t),
                 &g_mipi_4lane_chn0_sensor_imx515_12bit_8m_nowdr_attr, sizeof(combo_dev_attr_t));
             break;
-
+        case SONY_IMX415_MIPI_8M_30FPS_12BIT:
+            ob_height = IMX415_OB_HEIGHT_END;
+            (hi_void)memcpy_s(combo_attr, sizeof(combo_dev_attr_t),
+                &g_mipi_4lane_chn0_sensor_imx515_12bit_8m_nowdr_attr, sizeof(combo_dev_attr_t));
+            break;
         default:
             (hi_void)memcpy_s(combo_attr, sizeof(combo_dev_attr_t),
                 &g_mipi_4lane_chn0_sensor_os08a20_12bit_8m_nowdr_attr, sizeof(combo_dev_attr_t));
@@ -370,6 +433,8 @@ static hi_void sample_comm_vi_get_mipi_ext_data_attr(sample_sns_type sns_type, e
         case OV_OS04A10_MIPI_4M_30FPS_12BIT:
         case OV_OS04A10_SLAVE_MIPI_4M_30FPS_12BIT:
         case SONY_IMX347_SLAVE_MIPI_4M_30FPS_12BIT:
+        case SC285SL_MIPI_2M_90FPS_10BIT:
+        case SC538HGS_MIPI_5M_80FPS_10BIT:
         case SC450AI_MIPI_4M_30FPS_10BIT:
         case SC450AI_MIPI_4M_30FPS_10BIT_WDR2TO1:
         case SC850SL_MIPI_8M_30FPS_12BIT:
@@ -458,6 +523,16 @@ static hi_void sample_comm_vi_get_mipi_attr_by_dev_id(sample_sns_type sns_type, 
                     &g_mipi_4lane_chn0_sensor_imx515_12bit_8m_nowdr_dev2_attr, sizeof(combo_dev_attr_t));
             }
             break;
+        case SONY_IMX415_MIPI_8M_30FPS_12BIT:
+            ob_height = IMX415_OB_HEIGHT_END;
+            if (vi_dev == 0) {
+                (hi_void)memcpy_s(combo_attr, sizeof(combo_dev_attr_t),
+                    &g_mipi_4lane_chn0_sensor_imx515_12bit_8m_nowdr_attr, sizeof(combo_dev_attr_t));
+            } else if (vi_dev == 2) { /* dev2 */
+                (hi_void)memcpy_s(combo_attr, sizeof(combo_dev_attr_t),
+                    &g_mipi_4lane_chn0_sensor_imx515_12bit_8m_nowdr_dev2_attr, sizeof(combo_dev_attr_t));
+            }
+            break;    
         case SC850SL_MIPI_8M_30FPS_12BIT:
             ob_height = OB_HEIGHT_END;
             if (vi_dev == 0) {
@@ -466,6 +541,27 @@ static hi_void sample_comm_vi_get_mipi_attr_by_dev_id(sample_sns_type sns_type, 
             } else if (vi_dev == 2) { /* dev2 */
                 (hi_void)memcpy_s(combo_attr, sizeof(combo_dev_attr_t),
                     &g_mipi_4lane_chn0_sensor_sc850sl_12bit_8m_nowdr_dev2_attr, sizeof(combo_dev_attr_t));
+            }
+            break;
+
+        case SC285SL_MIPI_2M_90FPS_10BIT:
+            //ob_height = OB_HEIGHT_END;
+            if (vi_dev == 0) {
+                (hi_void)memcpy_s(combo_attr, sizeof(combo_dev_attr_t),
+                    &g_mipi_4lane_chn0_sensor_sc285sl_10bit_2m_nowdr_attr, sizeof(combo_dev_attr_t));
+            } else if (vi_dev == 2) { /* dev2 */
+                (hi_void)memcpy_s(combo_attr, sizeof(combo_dev_attr_t),
+                    &g_mipi_4lane_chn0_sensor_sc285sl_10bit_2m_nowdr_dev2_attr, sizeof(combo_dev_attr_t));
+            }
+            break;
+        case SC538HGS_MIPI_5M_80FPS_10BIT:
+            //ob_height = OB_HEIGHT_END;
+            if (vi_dev == 0) {
+                (hi_void)memcpy_s(combo_attr, sizeof(combo_dev_attr_t),
+                    &g_mipi_4lane_chn0_sensor_sc538hgs_10bit_5m_nowdr_attr, sizeof(combo_dev_attr_t));
+            } else if (vi_dev == 2) { /* dev2 */
+                (hi_void)memcpy_s(combo_attr, sizeof(combo_dev_attr_t),
+                    &g_mipi_4lane_chn0_sensor_sc538hgs_10bit_5m_nowdr_dev2_attr, sizeof(combo_dev_attr_t));
             }
             break;
 
@@ -569,6 +665,7 @@ hi_void sample_comm_vi_get_size_by_sns_type(sample_sns_type sns_type, hi_size *s
         case SC850SL_MIPI_8M_30FPS_12BIT:
         case SC850SL_MIPI_8M_30FPS_10BIT_WDR2TO1:
         case SONY_IMX515_MIPI_8M_30FPS_12BIT:
+        case SONY_IMX415_MIPI_8M_30FPS_12BIT:  
             size->width  = WIDTH_3840;
             size->height = HEIGHT_2160;
             break;
@@ -585,7 +682,14 @@ hi_void sample_comm_vi_get_size_by_sns_type(sample_sns_type sns_type, hi_size *s
             size->width  = THERMO_WIDTH_384;
             size->height = THERMO_HEIGHT_288;
             break;
-
+        case SC285SL_MIPI_2M_90FPS_10BIT:
+            size->width  = WIDTH_1920;
+            size->height = HEIGHT_1080;
+            break;
+        case SC538HGS_MIPI_5M_80FPS_10BIT:
+            size->width  = 2448;
+            size->height = 2048;
+            break;
         default:
             size->width  = WIDTH_1920;
             size->height = HEIGHT_1080;
@@ -602,6 +706,8 @@ hi_u32 sample_comm_vi_get_obheight_by_sns_type(sample_sns_type sns_type)
         case SONY_IMX515_MIPI_8M_30FPS_12BIT:
             ob_height = OB_HEIGHT_END;
             break;
+        case SONY_IMX415_MIPI_8M_30FPS_12BIT:
+            ob_height = IMX415_OB_HEIGHT_END;
         case OV_OS08A20_MIPI_8M_30FPS_10BIT_WDR2TO1:
             ob_height = OB_HEIGHT_END;
             break;
@@ -610,6 +716,8 @@ hi_u32 sample_comm_vi_get_obheight_by_sns_type(sample_sns_type sns_type)
             break;
         case OV_OS04A10_MIPI_4M_30FPS_12BIT:
         case OV_OS04A10_SLAVE_MIPI_4M_30FPS_12BIT:
+        case SC285SL_MIPI_2M_90FPS_10BIT:
+        case SC538HGS_MIPI_5M_80FPS_10BIT:
         case SC450AI_MIPI_4M_30FPS_10BIT:
         case SC450AI_MIPI_4M_30FPS_10BIT_WDR2TO1:
         case SC850SL_MIPI_8M_30FPS_12BIT:
@@ -631,9 +739,12 @@ static hi_u32 sample_comm_vi_get_pipe_num_by_sns_type(sample_sns_type sns_type)
         case OV_OS04A10_MIPI_4M_30FPS_12BIT:
         case OV_OS04A10_SLAVE_MIPI_4M_30FPS_12BIT:
         case SC450AI_MIPI_4M_30FPS_10BIT:
+        case SC285SL_MIPI_2M_90FPS_10BIT:
+        case SC538HGS_MIPI_5M_80FPS_10BIT:
         case SC850SL_MIPI_8M_30FPS_12BIT:
         case SONY_IMX347_SLAVE_MIPI_4M_30FPS_12BIT:
         case SONY_IMX515_MIPI_8M_30FPS_12BIT:
+        case SONY_IMX415_MIPI_8M_30FPS_12BIT:  
             return 1;
 
         case OV_OS08A20_MIPI_8M_30FPS_10BIT_WDR2TO1:
@@ -657,9 +768,11 @@ static hi_u32 sample_comm_vi_get_pipe_num_by_sns_type(sample_sns_type sns_type)
         case OV_OS04A10_MIPI_4M_30FPS_12BIT:
         case OV_OS04A10_SLAVE_MIPI_4M_30FPS_12BIT:
         case SC450AI_MIPI_4M_30FPS_10BIT:
-        case SC850SL_MIPI_8M_30FPS_12BIT:
+        case SC285SL_MIPI_2M_90FPS_10BIT:
+        case SC538HGS_MIPI_5M_80FPS_10BIT:
         case SONY_IMX347_SLAVE_MIPI_4M_30FPS_12BIT:
         case SONY_IMX515_MIPI_8M_30FPS_12BIT:
+        case SONY_IMX415_MIPI_8M_30FPS_12BIT:  
             return HI_WDR_MODE_NONE;
 
         case OV_OS08A20_MIPI_8M_30FPS_10BIT_WDR2TO1:

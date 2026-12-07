@@ -113,6 +113,36 @@ static hi_isp_pub_attr g_isp_pub_attr_thermo_gst412_30fps = {
     },
 };
 
+static hi_isp_pub_attr g_isp_pub_attr_sc285sl_mipi_2m_90fps = {
+    {0, 0, 1920, 1080},
+    {1920, 1080},
+    90,
+    HI_ISP_BAYER_BGGR,
+    HI_WDR_MODE_NONE,
+    0,
+    0,
+    0,
+    {
+        0,
+        {0, 0, 1920, 1080},
+    },
+};
+
+static hi_isp_pub_attr g_isp_pub_attr_sc538hgs_mipi_5m_80fps = {
+    {0, 0, 2448, 2048},
+    {2448, 2048},
+    80,
+    HI_ISP_BAYER_BGGR,
+    HI_WDR_MODE_NONE,
+    0,
+    0,
+    0,
+    {
+        0,
+        {0, 0, 2448, 2048},
+    },
+};
+
 static hi_isp_pub_attr g_isp_pub_attr_sc450ai_mipi_4m_30fps = {
     {0, 0, WIDTH_2688, HEIGHT_1520},
     {WIDTH_2688, HEIGHT_1520},
@@ -203,6 +233,21 @@ static hi_isp_pub_attr g_isp_pub_attr_imx515_mipi_8m_30fps = {
     },
 };
 
+hi_isp_pub_attr g_isp_pub_attr_imx415_mipi_8m_30fps = {
+    {0, 0, 3840, 2160},
+    {3840, 2160},
+    30,
+    HI_ISP_BAYER_GBRG,
+    HI_WDR_MODE_NONE,
+    0,
+    0,
+    0,
+    {
+        0,
+        {0, 0, 3840, 2160},
+    },
+};
+
 static hi_void sample_comm_isp_get_pub_attr_by_sns_part1(sample_sns_type sns_type, hi_isp_pub_attr *pub_attr)
 {
     switch (sns_type) {
@@ -242,7 +287,14 @@ hi_s32 sample_comm_isp_get_pub_attr_by_sns(sample_sns_type sns_type, hi_isp_pub_
             (hi_void)memcpy_s(pub_attr, sizeof(hi_isp_pub_attr),
                 &g_isp_pub_attr_imx347_slave_mipi_4m_30fps, sizeof(hi_isp_pub_attr));
             break;
-
+        case SC285SL_MIPI_2M_90FPS_10BIT:
+            (hi_void)memcpy_s(pub_attr, sizeof(hi_isp_pub_attr),
+                &g_isp_pub_attr_sc285sl_mipi_2m_90fps, sizeof(hi_isp_pub_attr));
+            break;
+        case SC538HGS_MIPI_5M_80FPS_10BIT:
+            (hi_void)memcpy_s(pub_attr, sizeof(hi_isp_pub_attr),
+                &g_isp_pub_attr_sc538hgs_mipi_5m_80fps, sizeof(hi_isp_pub_attr));
+            break;
         case SC450AI_MIPI_4M_30FPS_10BIT:
             (hi_void)memcpy_s(pub_attr, sizeof(hi_isp_pub_attr),
                 &g_isp_pub_attr_sc450ai_mipi_4m_30fps, sizeof(hi_isp_pub_attr));
@@ -265,7 +317,10 @@ hi_s32 sample_comm_isp_get_pub_attr_by_sns(sample_sns_type sns_type, hi_isp_pub_
             (hi_void)memcpy_s(pub_attr, sizeof(hi_isp_pub_attr),
                 &g_isp_pub_attr_imx515_mipi_8m_30fps, sizeof(hi_isp_pub_attr));
             break;
-
+        case SONY_IMX415_MIPI_8M_30FPS_12BIT:
+            (hi_void)memcpy_s(pub_attr, sizeof(hi_isp_pub_attr),
+                &g_isp_pub_attr_imx415_mipi_8m_30fps, sizeof(hi_isp_pub_attr));
+            break;
         default:
             (hi_void)memcpy_s(pub_attr, sizeof(hi_isp_pub_attr),
                 &g_isp_pub_attr_os08a20_mipi_8m_30fps, sizeof(hi_isp_pub_attr));
@@ -286,6 +341,10 @@ hi_isp_sns_obj *sample_comm_isp_get_sns_obj(sample_sns_type sns_type)
         case OV_OS04A10_MIPI_4M_30FPS_12BIT:
         case OV_OS04A10_MIPI_4M_30FPS_12BIT_WDR2TO1:
             return &g_sns_os04a10_obj;
+        case SC285SL_MIPI_2M_90FPS_10BIT:
+            return &g_sns_sc285sl_obj;
+        case SC538HGS_MIPI_5M_80FPS_10BIT:
+            return &g_sns_sc538hgs_obj;
         case SC450AI_MIPI_4M_30FPS_10BIT:
         case SC450AI_MIPI_4M_30FPS_10BIT_WDR2TO1:
             return &g_sns_sc450ai_obj;
@@ -298,6 +357,8 @@ hi_isp_sns_obj *sample_comm_isp_get_sns_obj(sample_sns_type sns_type)
             return &g_sns_imx347_slave_obj;
         case SONY_IMX515_MIPI_8M_30FPS_12BIT:
             return &g_sns_imx515_obj;
+        case SONY_IMX415_MIPI_8M_30FPS_12BIT:
+            return &g_sns_imx415_obj;
         case GST_412C_SLAVE_THERMO_T3_384_288_30FPS_14BIT:
             return &g_sns_gst412c_obj;
         default:

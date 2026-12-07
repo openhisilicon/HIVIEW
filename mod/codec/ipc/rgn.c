@@ -925,7 +925,7 @@ int gsf_rgn_canvas(int ch, int idx, gsf_osd_act_t *act)
   int mask = 1;
   static int handle = -1;
   
-  if(act->w != codec_ipc.venc[sub].width)
+  if(act->w > codec_ipc.venc[sub].width)
   {
     //warn("act->w:%d, codec_ipc width:%d\n", act->w, codec_ipc.venc[sub].width);
     return -1;

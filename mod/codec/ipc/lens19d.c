@@ -63,7 +63,7 @@ static int ptz_led_set(int stat);
 
 #warning "3519d lens is implemented"
 
-#define IRCUT_CTL_TYPE(sns) (strstr(sns, "imx585") || strstr(sns, "imx482") || strstr(sns, "imx678") || strstr(sns, "imx664"))?IRCUT_CTL_LEVEL:IRCUT_CTL_EDGE
+#define IRCUT_CTL_TYPE(sns) (strstr(sns, "imx585") || strstr(sns, "imx482") || strstr(sns, "imx678") || strstr(sns, "imx664") || strstr(sns, "imx662"))?IRCUT_CTL_LEVEL:IRCUT_CTL_EDGE
 
 //#5-1, 2-0; IRCUT1
 #define IRCUT0_INIT() do {\
@@ -307,6 +307,13 @@ int lens19d_lens_ircut(int ch, int dayNight)
     return -1;
   }
   
+  //test GSF_MPP_SCENE_CTL_SNS
+  if(strstr(_ini.sns, "imx586"))
+  {
+    gsf_mpp_scene_ctl(0, GSF_MPP_SCENE_CTL_SNS, (void*)(uintptr_t)dayNight);
+    return 0;
+  }  
+    
   ir_cb(ch, dayNight, NULL); 
   if(_lamp_type == LAMP_IR)
   {
@@ -689,11 +696,13 @@ int lens19d_uart_open(int ch, char *ttyAMA, int baudrate)
   if(strstr(ttyAMA, "ttyAMA3"))
     system("bspmm 0x0102600E0 2; bspmm 0x0102600E4 2;"); //UART3 MUX
   else if(strstr(ttyAMA, "ttyAMA1"))
-    system("bspmm 0x0102600D8 1; bspmm 0x0102600DC 1;"); //UART1 MUX 
+    system("bspmm 0x0102600D8 1; bspmm 0x0102600DC 1;"); //UART1 MUX
   else if(strstr(ttyAMA, "ttyAMA4"))
-    system("bspmm 0x010260008 0x02; bspmm 0x01026000C 0x02;"); //UART4 MUX 
-  else  
-    return -1;    
+    system("bspmm 0x010260008 0x02; bspmm 0x01026000C 0x02;"); //UART4 MUX
+  else if(strstr(ttyAMA, "ttyAMA5"))
+    system("bspmm 0x011120208 0x02; bspmm 0x01112020C 0x02;"); //UART5 MUX
+  else
+    return -1;
   
   if(!ttyAMA || strlen(ttyAMA) < 1)
     return -1;

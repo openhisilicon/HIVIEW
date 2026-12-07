@@ -191,7 +191,7 @@ static void msg_func_snap(gsf_msg_t *req, int isize, gsf_msg_t *rsp, int *osize)
   #else
     if(req->sid == 1)
     {
-      #if defined(GSF_CPU_3519d)|| defined(GSF_CPU_3403)
+      #if defined(GSF_CPU_3519d)|| defined(GSF_CPU_3403) || defined(GSF_CPU_3516c)
       gsf_mpp_venc_snap4vi(rsp->ch, 1, snap_cb, rsp);
       #endif
     }

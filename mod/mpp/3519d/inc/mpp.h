@@ -161,10 +161,16 @@ enum {
   GSF_MPP_VPCH_CTL_ENABLE = 4, //HI_MPI_VPSS_EnableChn(VpssGrp, VpssChn *args);
   GSF_MPP_VPCH_CTL_DISABLE= 5, //HI_MPI_VPSS_DisableChn(VpssGrp, VpssChn *args);
   GSF_MPP_VPSS_CTL_ATTR   = 6, //HI_MPI_VPSS_GetGrpAttr(VpssGrp, VPSS_GRP_ATTR_S *args);
+  GSF_MPP_VPSS_CTL_STITCH = 7, //hi_mpi_vpss_set_grp_stitch(VpssGrp, hi_stitch_attr *stitch_attr);
+  GSF_MPP_VPSS_CTL_FOV    = 8, //hi_mpi_vpss_set_grp_fov(VpssGrp, hi_fov_attr *fov_attr);
 };
 
 int gsf_mpp_vpss_ctl(int VpssGrp, int id, void *args);
 
+enum {
+  GSF_MPP_VPSS_INQ_FOV = 0, //hi_fov_attr;
+};
+int gsf_mpp_vpss_inq(int VpssGrp, int id, void *args);
 
 //mcf;
 typedef struct {
@@ -174,8 +180,20 @@ typedef struct {
 int gsf_mpp_mcf_start(gsf_mpp_mcf_t *mcf);
 int gsf_mpp_mcf_stop(gsf_mpp_mcf_t *mcf);
 
+int gsf_mpp_mcf_send_frame(int McfGrp, int McfPipe, VIDEO_FRAME_INFO_S *pstFrameInfo, int s32MilliSec);
+
+typedef struct {
+  int fusion_det_gain;      //[0-255]:128
+  int fusion_alpha_mode;    //[0-1]:1
+  int fusion_global_alpha;  //[0-255]:255
+}gsf_mpp_mcf_alg_t;
 
 
+enum {
+  GSF_MPP_MCF_CTL_PATH = 0, //hi_mcf_path* mcf_path;
+  GSF_MPP_MCF_CTL_ALG  = 1, //gsf_mpp_mcf_alg_t;
+};
+int gsf_mpp_mcf_ctl(int McfGrp, int id, int gset/*0:get, 1:set*/, void *args);
 
 //venc;
 typedef struct {
@@ -252,6 +270,7 @@ typedef struct {
 enum {
   GSF_MPP_SCENE_CTL_ALL= 0, // gsf_mpp_scene_all_t
   GSF_MPP_SCENE_CTL_AE = 1, // gsf_mpp_scene_ae_t==HI_SCENE_CTL_AE_S
+  GSF_MPP_SCENE_CTL_SNS = 2,// 0: sensor0, 1: sensor1 ... 
 };
 int gsf_mpp_scene_ctl(int ViPipe, int id, void *args);
 
@@ -392,6 +411,20 @@ enum {
   GSF_MPP_ISP_CTL_IRIS   = 15,
 };
 int gsf_mpp_isp_ctl(int ViPipe, int id, void *args);
+
+
+typedef struct {
+  td_u32 exp_time;
+  hi_u32 iso;
+  hi_u64 exposure;
+}gsf_mpp_isp_exp_t;
+
+enum {
+  GSF_MPP_ISP_INQ_EXP  = 0, //gsf_mpp_isp_exp_t
+};
+
+int gsf_mpp_isp_inq(int ViPipe, int id, void *args);
+
 
 typedef struct {
   int AeChn;
@@ -568,6 +601,6 @@ extern hi_isp_sns_obj* sample_comm_isp_get_sns_obj(sample_sns_type sns_type);
 extern int g_dis_enable; 
 
 
-///////////////////
+#include "mppex.h"
+#endif //__mpp_h__
 
-#endif

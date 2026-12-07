@@ -36,11 +36,18 @@
 
 #define SNAP4VPSS_VENC_CHN  (HI_VENC_MAX_CHN_NUM-2)
 
-int CHIP_3519D  = 0;
-int g_dis_enable = 0;
+extern int sample_fisheye_out_w(void);
+extern int sample_fisheye_out_h(void);
+
+int CHIP_3519D  = 0, BOARD_38x38 = 0;
+int g_dis_enable = 0, ldctest = 0;
+int mcftest = 0, mcf_vo_fps = 50;
+hi_size mcf_vo_size = {0, 0};
 static void * dl = NULL;
-static hi_s32 aiisp = 0, fisheye = 0, rotation = 1;
+static hi_s32 aiisp = 0, fisheye = 0, rotation = 0;
 static int _audio_init = 0;
+static sample_vi_user_frame_info user_frame_info = {0};
+
 static gsf_mpp_aenc_t _adec, _aenc = {
   .AeChn = 0,
   .enPayLoad = PT_AAC,
@@ -81,6 +88,7 @@ static SAMPLE_MPP_SENSOR_T libsns_master[SNS_TYPE_BUTT] = {
     {OV_OS04A10_MIPI_4M_30FPS_12BIT,         "os04a10-0-0-4-30",  "libsns_os04a10.so",    "g_sns_os04a10_obj"},
     {OV_OS04A10_MIPI_4M_30FPS_12BIT_WDR2TO1, "os04a10-0-1-4-30",  "libsns_os04a10.so",    "g_sns_os04a10_obj"},
     {SONY_IMX515_MIPI_8M_30FPS_12BIT,        "imx515-0-0-8-30",  "libsns_imx515.so",      "g_sns_imx515_obj"},
+    {SONY_IMX415_MIPI_8M_30FPS_12BIT,        "imx415-0-0-8-30",  "libsns_imx415.so",      "g_sns_imx415_obj"},
     {OV_OS04A10_2L_MIPI_4M_30FPS_10BIT,      "os04a10-2-0-4-30", "libsns_os04a10_2l.so",  "g_sns_os04a10_2l_obj"},
     {OV_OS08A20_2L_MIPI_2M_30FPS_10BIT,      "os08a20-2-0-2-30", "libsns_os08a20_2l.so",  "g_sns_os08a20_2l_obj"},
     {SONY_IMX482_MIPI_2M_30FPS_12BIT,        "imx482-0-0-2-30",  "libsns_imx482.so",      "g_sns_imx482_obj"},
@@ -96,18 +104,27 @@ static SAMPLE_MPP_SENSOR_T libsns_master[SNS_TYPE_BUTT] = {
     {MIPI_YUV422_0M_60FPS_8BIT,              "yuv422th640-0-0-0-60", NULL,                 NULL}, //yuv422th640
     {MIPI_YUV422_1M_30FPS_8BIT,              "yuv422th1280-0-0-1-30",NULL,                 NULL}, //yuv422th1280
     {SONY_IMX586_MIPI_48M_5FPS_12BIT,        "imx586-0-0-48-5",  "libsns_imx586.so",      "g_sns_imx586_obj"},
+    {SONY_IMX586_MIPI_12M_30FPS_12BIT,       "imx586-0-0-12-30", "libsns_imx586.so",      "g_sns_imx586_obj"},
     {SONY_IMX586_MIPI_8M_30FPS_12BIT,        "imx586-0-0-8-30",  "libsns_imx586.so",      "g_sns_imx586_obj"},
     {SONY_IMX678_MIPI_8M_30FPS_12BIT,        "imx678-0-0-8-30",  "libsns_imx678.so",      "g_sns_imx678_obj"},
     {SONY_IMX678_MIPI_8M_30FPS_10BIT_WDR2TO1,"imx678-0-1-8-30",  "libsns_imx678.so",      "g_sns_imx678_obj"},
     {SONY_IMX678_MIPI_8M_60FPS_10BIT,        "imx678-0-0-8-60",  "libsns_imx678.so",      "g_sns_imx678_obj"},
-    {SONY_IMX678_MIPI_2M_25FPS_12BIT,        "imx678-2-0-2-25",  "libsns_imx678.so",      "g_sns_imx678_obj"},
+    {SONY_IMX678_MIPI_2M_30FPS_12BIT,        "imx678-0-0-2-30",  "libsns_imx678.so",      "g_sns_imx678_obj"},
     {SONY_IMX585_MIPI_8M_30FPS_12BIT,        "imx585-0-0-8-30",  "libsns_imx585.so",      "g_sns_imx585_obj"},
     {SONY_IMX568_MIPI_5M_30FPS_12BIT,        "imx568-0-0-5-30",  "libsns_imx568.so",      "g_sns_imx568_obj"},
+    {SC450AI_MIPI_4M_30FPS_10BIT,           "sc450ai-0-0-4-30",  "libsns_sc450ai.so",      "g_sns_sc450ai_obj"},
+    {SC450AI_MIPI_4M_30FPS_10BIT_WDR2TO1,   "sc450ai-0-1-4-30",  "libsns_sc450ai.so",      "g_sns_sc450ai_obj"},
+    {SC850SL_MIPI_8M_30FPS_12BIT,           "sc850sl-0-0-8-30",  "libsns_sc850sl.so",      "g_sns_sc850sl_obj"},
+    {SC850SL_MIPI_8M_30FPS_10BIT_WDR2TO1,   "sc850sl-0-1-8-30",  "libsns_sc850sl.so",      "g_sns_sc850sl_obj"},
+    {SC285SL_MIPI_2M_90FPS_10BIT,           "sc285sl-0-0-2-90",  "libsns_sc285sl.so",      "g_sns_sc285sl_obj"},
+    {SC538HGS_MIPI_5M_80FPS_10BIT,          "sc538hgs-0-0-5-80",  "libsns_sc538hgs.so",    "g_sns_sc538hgs_obj"},
+    
   };
 
 static SAMPLE_MPP_SENSOR_T libsns_slave[SNS_TYPE_BUTT] = {
     {SONY_IMX347_SLAVE_MIPI_4M_30FPS_12BIT,  "imx347-0-0-4-30",  "libsns_imx347_slave.so", "g_sns_imx347_slave_obj"},
     {OV_OS04A10_SLAVE_MIPI_4M_30FPS_12BIT,   "os04a10-0-0-4-30", "libsns_os04a10_slave.so","g_sns_os04a10_slave_obj"}, 
+    {OV_OS04A10_2L_SLAVE_MIPI_4M_30FPS_10BIT,"os04a10-2-0-4-30", "libsns_os04a10_2l_slave.so","g_sns_os04a10_2l_slave_obj"},
     {SONY_IMX664_2L_MIPI_4M_30FPS_12BIT,     "imx664-2-0-4-30",  "libsns_imx664.so",        "g_sns_imx664_obj"},
   };
 
@@ -179,6 +196,12 @@ hi_void sample_venc_handle_sig2(hi_s32 signo)
       sample_dis_stop_gyro();
       printf("sample_dis_stop_gyro\n");
       
+      if(user_frame_info.vb_blk)
+      {
+        extern hi_void sample_comm_vi_release_frame_blk(sample_vi_user_frame_info user_frame_info[], hi_s32 frame_cnt);
+        sample_comm_vi_release_frame_blk(&user_frame_info, 1);
+      }
+      
       sample_comm_sys_exit();
       printf("sample_comm_sys_exit\n");
   }
@@ -206,7 +229,8 @@ int gsf_mpp_cfg_sns(char *path, gsf_mpp_cfg_t *cfg)
   SENSOR_CNT = cfg->snscnt;
   aiisp = cfg->aiisp;
   CHIP_3519D = strstr(cfg->type, "3519d500")?1:0;
-    
+  BOARD_38x38 = strstr(cfg->type, "38x38")?1:0;
+
   char loadstr[256] = {0};
   char snsname[64] = {0};
   
@@ -214,13 +238,15 @@ int gsf_mpp_cfg_sns(char *path, gsf_mpp_cfg_t *cfg)
   //hook sensor name;
   if(strstr(cfg->snsname, "imx664") || strstr(cfg->snsname, "imx482") || strstr(cfg->snsname, "imx662")
     || strstr(cfg->snsname, "imx335") || strstr(cfg->snsname, "imx327") || strstr(cfg->snsname, "imx568")
-    || strstr(cfg->snsname, "imx678") || strstr(cfg->snsname, "imx585"))  //37.125MHz
-    strncpy(snsname, "imx515", sizeof(snsname)-1);
-  else if(strstr(cfg->snsname, "imx586"))             //24MHz
-    strncpy(snsname, "os08a20", sizeof(snsname)-1);
+    || strstr(cfg->snsname, "imx678") || strstr(cfg->snsname, "imx585") || strstr(cfg->snsname, "imx415"))  
+    strncpy(snsname, "imx515", sizeof(snsname)-1);   //37.125MHz
+  else if(strstr(cfg->snsname, "imx586"))
+    strncpy(snsname, "os08a20", sizeof(snsname)-1);  //24MHz
+  else if(strstr(cfg->snsname, "sc285sl") || strstr(cfg->snsname, "sc538hgs"))
+    strncpy(snsname, "sc850sl", sizeof(snsname)-1);  //27MHz
   else if(strstr(cfg->snsname, "yuv422ahd") || strstr(cfg->snsname, "yuv422cam")
     || strstr(cfg->snsname, "yuv422th640") || strstr(cfg->snsname, "yuv422th1280"))
-    strncpy(snsname, "mipi_ad", sizeof(snsname)-1);
+    strncpy(snsname, "mipi_ad", sizeof(snsname)-1); //24MHz
   else 
     strncpy(snsname, cfg->snsname, sizeof(snsname)-1);
     
@@ -710,11 +736,13 @@ int gsf_mpp_vpss_stop(gsf_mpp_vpss_t *vpss)
     
   if(vi_pipe >= 0)
   {
-    if(vi_stitch_grp_attr.stitch_en && vpss->VpssGrp == 0)
+    if(vi_stitch_grp_attr.stitch_en /*&& vpss->VpssGrp == 0*/)
     {
       mppex_comm_vpss_tt(vpss, &vpss_param);
       
-      int pipe_offset = (SENSOR0_TYPE == SONY_IMX664_2L_MIPI_4M_30FPS_12BIT)?0:3;
+      int pipe_offset = (SENSOR0_TYPE == SONY_IMX664_2L_MIPI_4M_30FPS_12BIT 
+                          || SENSOR0_TYPE == OV_OS04A10_2L_SLAVE_MIPI_4M_30FPS_10BIT
+                          || SENSOR0_TYPE == OV_OS04A10_SLAVE_MIPI_4M_30FPS_12BIT)?0:3;
       for(int pipe = 0; pipe < vi_stitch_grp_attr.pipe_num; pipe++)
       {
         ret = sample_comm_vi_un_bind_vpss(pipe+pipe_offset, 0, vpss_grp, pipe);
@@ -1035,8 +1063,47 @@ int gsf_mpp_venc_snap(VENC_CHN VencChn, HI_U32 SnapCnt, int(*cb)(int i, VENC_STR
   return sample_comm_venc_snap_processCB(VencChn, SnapCnt, cb, u);
 }
 
-static int gsf_mpp_snap4frameInfo(hi_video_frame_info *pstFrameInfo, int(*cb)(int i, VENC_STREAM_S* pstStream, void* u), void* u)
+static int gsf_mpp_snap4frameInfo(hi_video_frame_info *srcFrameInfo, int(*cb)(int i, VENC_STREAM_S* pstStream, void* u), void* u)
 {
+  
+  int ret = 0;
+  hi_video_frame_info *dstFrameInfo = srcFrameInfo;
+  
+  if(SENSOR0_TYPE == SONY_IMX586_MIPI_12M_30FPS_12BIT) //do vgs;
+  {
+    extern hi_s32 sample_comm_vi_get_frame_blk(sample_vi_get_frame_vb_cfg *get_frame_vb_cfg, sample_vi_user_frame_info user_frame_info[], hi_s32 frame_cnt);
+    extern hi_s32 sample_comm_vi_add_scale_task(hi_video_frame_info *src_frame, hi_video_frame_info *dst_frame);
+    
+    if(!user_frame_info.vb_blk)
+    {
+      //hi_vpss_chn_attr vpss_chn_attr;
+      //hi_mpi_vpss_get_chn_attr(VpssGrp, 0, &vpss_chn_attr);
+
+      sample_vi_get_frame_vb_cfg vb_cfg;
+      //vb_cfg.size.width    = (vpss_chn_attr.width < 3840)?vpss_chn_attr.width*1.3:vpss_chn_attr.width;
+      //vb_cfg.size.height   = (vpss_chn_attr.height < 2160)?vpss_chn_attr.height*1.3:vpss_chn_attr.height;
+      vb_cfg.size.width    = 8000;
+      vb_cfg.size.height   = 6000;
+      
+      vb_cfg.pixel_format  = HI_PIXEL_FORMAT_YVU_SEMIPLANAR_420;
+      vb_cfg.video_format  = HI_VIDEO_FORMAT_LINEAR;
+      vb_cfg.compress_mode = HI_COMPRESS_MODE_NONE;
+      vb_cfg.dynamic_range = HI_DYNAMIC_RANGE_SDR8;
+
+      ret = sample_comm_vi_get_frame_blk(&vb_cfg, &user_frame_info, 1);
+      if (ret != HI_SUCCESS) {
+          sample_print("get frame vb failed!\n");
+          return -1;
+      }
+    }
+    if(user_frame_info.vb_blk)
+    {
+      sample_comm_vi_add_scale_task(srcFrameInfo, &user_frame_info.frame_info);
+      dstFrameInfo = &user_frame_info.frame_info;
+    }
+  }
+
+
   static int VeChn = 0;
   if(!VeChn)
   {
@@ -1047,7 +1114,9 @@ static int gsf_mpp_snap4frameInfo(hi_video_frame_info *pstFrameInfo, int(*cb)(in
     venc.VpssGrp    = -1;
     venc.VpssChn    = -1;
     venc.enPayLoad  = PT_JPEG;
-    venc.enSize     = (SENSOR0_TYPE==SONY_IMX586_MIPI_48M_5FPS_12BIT)?PIC_8000X6000:PIC_3840X2160;
+    venc.enSize     = (dstFrameInfo->video_frame.width == 8000)?PIC_8000X6000:
+                      (dstFrameInfo->video_frame.width == 4000)?PIC_4000X3000:
+                      PIC_3840X2160;
     venc.enRcMode   = 0;
     venc.u32Profile = 0;
     venc.bRcnRefShareBuf = HI_TRUE;
@@ -1065,15 +1134,15 @@ static int gsf_mpp_snap4frameInfo(hi_video_frame_info *pstFrameInfo, int(*cb)(in
   
   static td_u64 __pts = 0;
   static td_u32 __time_ref = 0;         
-  pstFrameInfo->video_frame.pts = __pts+= 33000;
-  pstFrameInfo->video_frame.time_ref = __time_ref+=2;
-  pstFrameInfo->video_frame.frame_flag = 0;
+  dstFrameInfo->video_frame.pts = __pts+= 33000;
+  dstFrameInfo->video_frame.time_ref = __time_ref+=2;
+  dstFrameInfo->video_frame.frame_flag = 0;
   
   snap_user_cb_t user = {cb, u};
   gsf_mpp_venc_get_t vget;
   vget.cb = snap_venc_cb;
   vget.u = &user;
-  if(gsf_mpp_venc_send(VeChn, pstFrameInfo, 100, &vget) < 0)
+  if(gsf_mpp_venc_send(VeChn, dstFrameInfo, 100, &vget) < 0)
   {
     printf("gsf_mpp_venc_send error VeChn:%d\n", VeChn);
   }
@@ -1520,14 +1589,15 @@ int gsf_mpp_scene_ctl(int ViPipe, int id, void *args)
   int ret = -1;
   
   if(ViPipe < 0 || ViPipe >= 4)
-    return ret;  
-#if 0
-  extern HI_SCENE_CTL_AE_S g_scene_ctl_ae[4];
+    return ret;
+    
   switch(id)
   {
+    #if 0
     case GSF_MPP_SCENE_CTL_ALL:
       {
         ret = 0;
+        extern HI_SCENE_CTL_AE_S g_scene_ctl_ae[4];
         gsf_mpp_scene_all_t *all = (gsf_mpp_scene_all_t*)args;
         all->ae.compensation_mul = g_scene_ctl_ae[ViPipe].compensation_mul;
       }
@@ -1535,14 +1605,21 @@ int gsf_mpp_scene_ctl(int ViPipe, int id, void *args)
     case GSF_MPP_SCENE_CTL_AE:
       {
         ret = 0;
+        extern HI_SCENE_CTL_AE_S g_scene_ctl_ae[4];
         HI_SCENE_CTL_AE_S *ae = (HI_SCENE_CTL_AE_S*)args;
-         
         g_scene_ctl_ae[ViPipe].compensation_mul = ae->compensation_mul;
         printf("g_scene_ctl_ae[%d]: %0.2f\n", ViPipe, g_scene_ctl_ae[ViPipe].compensation_mul);
       }
       break;
+    #endif
+    case GSF_MPP_SCENE_CTL_SNS:
+      {
+        int sns = (int)args;
+        mppex_comm_vi_sns(sns);
+      }
+      break;
   }
-#endif  
+  
   return ret;
 }
 
@@ -2384,7 +2461,7 @@ int gsf_mpp_fb_start(int vofb, VO_INTF_SYNC_E sync, int hide)
     int u32Height = 720;
     int u32VoFrmRate = 60;
     sample_comm_vo_get_width_height(sync, &u32Width, &u32Height, &u32VoFrmRate);
-    printf("vofb:%d, u32Width:%d, u32Height:%d\n", vofb, u32Width, u32Height);
+    
     switch (vofb)
     {
         case VOFB_GUI:

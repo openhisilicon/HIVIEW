@@ -31,8 +31,12 @@ typedef struct {
     hi_u32 mono_cnt;
 } sample_yuv_cnt;
 
-#define VI_MONO_PIPE    0
-#define VI_COLOR_PIPE   1
+//maohw
+#define MCF_BIND_VI_ENABLE 0
+#define MCF_BIND_VO_ENABLE 1
+#define VI_MONO_PIPE    3//0
+#define VI_COLOR_PIPE   0//1
+
 #define MCF_VPSS_MAX_WIDTH   2688
 #define MCF_VPSS_MAX_HEIGHT   1520
 

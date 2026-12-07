@@ -16,13 +16,7 @@
 #define BIG_STREAM_SIZE PIC_3840X2160
 #define SMALL_STREAM_SIZE PIC_1080P
 
-//#define VI_VB_YUV_CNT (6*4) //maohw
-//#define VPSS_VB_YUV_CNT (8*2) //maohw
-
-//#define VI_VB_YUV_CNT (6*2) //maohw
-//#define VPSS_VB_YUV_CNT (8*1) //maohw
-
-#define VI_VB_YUV_CNT (6*3) //maohw stitch;
+#define VI_VB_YUV_CNT (6*1) //maohw
 #define VPSS_VB_YUV_CNT (8*1) //maohw
 
 
@@ -36,6 +30,9 @@
 #define MAX_WATERMARK_LEN 128
 
 extern int SENSOR_CNT;
+extern int ldctest;
+extern int mcftest;
+
 #if 0 //maohw mvto sample_comm.h;
 #define CHN_NUM_MAX 2
 typedef struct {
@@ -318,8 +315,14 @@ static hi_void update_vb_attr(sample_venc_vb_attr *vb_attr, const hi_size *size,
     }
 
     pic_buf_attr.width = size->width;
-    pic_buf_attr.height = size->height + ((SENSOR0_TYPE == MIPI_YUV422_2M_30FPS_8BIT_6CH || SENSOR0_TYPE == MIPI_YUV422_2M_60FPS_8BIT 
-                                        || SENSOR0_TYPE == MIPI_YUV422_0M_60FPS_8BIT || SENSOR0_TYPE == MIPI_YUV422_1M_30FPS_8BIT)?20:0); //for ahd;
+    pic_buf_attr.height = size->height + ((SENSOR0_TYPE == MIPI_YUV422_2M_30FPS_8BIT_6CH 
+                                          || SENSOR0_TYPE == MIPI_YUV422_2M_60FPS_8BIT 
+                                          || SENSOR0_TYPE == MIPI_YUV422_0M_60FPS_8BIT  
+                                          || SENSOR0_TYPE == MIPI_YUV422_1M_30FPS_8BIT
+                                          || SENSOR0_TYPE == SONY_IMX664_2L_MIPI_4M_30FPS_12BIT
+                                          || SENSOR0_TYPE == OV_OS04A10_2L_SLAVE_MIPI_4M_30FPS_10BIT
+                                          || SENSOR0_TYPE == OV_OS04A10_SLAVE_MIPI_4M_30FPS_12BIT)?20:0); //for ahd;
+                                            
     pic_buf_attr.align = HI_DEFAULT_ALIGN;
     pic_buf_attr.bit_width = HI_DATA_BIT_WIDTH_8;
     pic_buf_attr.pixel_format = format;
@@ -342,11 +345,13 @@ static hi_void update_vb_attr(sample_venc_vb_attr *vb_attr, const hi_size *size,
     
     int vi_vb_cnt = (SENSOR0_TYPE == SONY_IMX586_MIPI_48M_5FPS_12BIT)?6:
                     (SENSOR0_TYPE == MIPI_YUV422_2M_30FPS_8BIT_6CH)?(VI_VB_YUV_CNT*2):
-                    VI_VB_YUV_CNT;
+                    (VI_VB_YUV_CNT*SENSOR_CNT);
     int vpss_vb_cnt = (SENSOR0_TYPE == SONY_IMX586_MIPI_48M_5FPS_12BIT)?6:
                       (SENSOR0_TYPE == MIPI_YUV422_2M_30FPS_8BIT_6CH)?(VPSS_VB_YUV_CNT*2):
                       VPSS_VB_YUV_CNT;
-                    
+
+    vi_vb_cnt = (mcftest)?12:vi_vb_cnt; 
+
     update_vb_attr(vb_attr, vi_size, HI_PIXEL_FORMAT_YUV_SEMIPLANAR_422, HI_COMPRESS_MODE_NONE, vi_vb_cnt);
 
     // vb for vpss-venc(big stream)

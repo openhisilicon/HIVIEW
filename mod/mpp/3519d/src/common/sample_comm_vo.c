@@ -547,8 +547,10 @@ static hi_s32 sample_comm_vo_get_vo_layer_attr(const sample_vo_cfg *vo_config, h
     layer_attr->cluster_mode_en = HI_FALSE;
     layer_attr->double_frame_en = HI_FALSE;
     layer_attr->pixel_format = vo_config->pix_format;
-    layer_attr->display_rect.x = 0;
-    layer_attr->display_rect.y = 0;
+    
+    //maohw add;
+    layer_attr->display_rect.x = vo_config->disp_rect.x; // = 0;
+    layer_attr->display_rect.y = vo_config->disp_rect.y; // = 0;
 
     /* set display rectangle if changed. */
     if (memcmp(&vo_config->disp_rect, &def_disp_rect, sizeof(hi_rect)) != 0) {

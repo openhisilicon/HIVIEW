@@ -9,6 +9,7 @@
  *  v SONY_IMX378_MIPI_8M_30FPS_10BIT
  *  v SONY_IMX585_MIPI_8M_30FPS_12BIT
  *  v SONY_IMX586_MIPI_48M_5FPS_12BIT
+ *  v SONY_IMX586_MIPI_12M_30FPS_12BIT
  *  v SONY_IMX586_MIPI_8M_30FPS_12BIT
  *  v SONY_IMX482_MIPI_2M_30FPS_12BIT
  *  v OV_OS04A10_2L_MIPI_4M_30FPS_10BIT
@@ -26,11 +27,12 @@
  *  v SONY_IMX327_2L_MIPI_2M_30FPS_12BIT
  *  v SONY_IMX678_MIPI_8M_30FPS_12BIT
  *  v SONY_IMX678_MIPI_8M_30FPS_10BIT_WDR2TO1
- *  v SONY_IMX678_MIPI_2M_25FPS_12BIT
+ *  v SONY_IMX678_MIPI_2M_30FPS_12BIT
  *  v SONY_IMX662_MIPI_2M_30FPS_12BIT
  *  v MIPI_YUV422_0M_60FPS_8BIT,
  *  v MIPI_YUV422_1M_30FPS_8BIT,
  *  v SONY_IMX664_2L_MIPI_4M_30FPS_12BIT,
+ *  v OV_OS04A10_2L_SLAVE_MIPI_4M_30FPS_10BIT,
  */
 
 #include "mpp.h"
@@ -65,6 +67,7 @@ int mppex_comm_vi_bb(int snscnt, gsf_mpp_vi_t *vi, sample_vi_cfg vi_cfg[HI_VI_MA
 int mppex_comm_vi_mm(int snscnt, gsf_mpp_vi_t *vi, sample_vi_cfg vi_cfg[HI_VI_MAX_DEV_NUM]);
 int mppex_comm_vi_ee(int snscnt, gsf_mpp_vi_t *vi, sample_vi_cfg vi_cfg[HI_VI_MAX_DEV_NUM]);
 int mppex_comm_vi_tt(int snscnt, sample_vi_cfg vi_cfg[HI_VI_MAX_DEV_NUM]);
+int mppex_comm_vi_sns(int sns);
 
 int mppex_comm_vpss_bb(gsf_mpp_vpss_t *vpss, sample_venc_vpss_chn_attr *vpss_param);
 int mppex_comm_vpss_ee(gsf_mpp_vpss_t *vpss, sample_venc_vpss_chn_attr *vpss_param);

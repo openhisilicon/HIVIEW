@@ -1520,7 +1520,10 @@ __end:
   return ret;
 }
 
-
+hi_s32 sample_comm_venc_snap_running(hi_venc_chn venc_chn)
+{
+  return (int)SnapCB;
+}
 
 static hi_s32 sample_comm_get_snap_stream(hi_venc_chn venc_chn, hi_bool save_jpg, hi_bool save_thm)
 {
