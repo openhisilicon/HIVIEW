@@ -1593,7 +1593,6 @@ int gsf_mpp_scene_ctl(int ViPipe, int id, void *args)
     
   switch(id)
   {
-    #if 0
     case GSF_MPP_SCENE_CTL_ALL:
       {
         ret = 0;
@@ -1607,11 +1606,13 @@ int gsf_mpp_scene_ctl(int ViPipe, int id, void *args)
         ret = 0;
         extern HI_SCENE_CTL_AE_S g_scene_ctl_ae[4];
         HI_SCENE_CTL_AE_S *ae = (HI_SCENE_CTL_AE_S*)args;
-        g_scene_ctl_ae[ViPipe].compensation_mul = ae->compensation_mul;
+        if(ae->compensation_mul > 0.0 && ae->compensation_mul < 2.0)
+        {  
+          g_scene_ctl_ae[ViPipe].compensation_mul = ae->compensation_mul;
+        }
         printf("g_scene_ctl_ae[%d]: %0.2f\n", ViPipe, g_scene_ctl_ae[ViPipe].compensation_mul);
       }
       break;
-    #endif
     case GSF_MPP_SCENE_CTL_SNS:
       {
         int sns = (int)args;
