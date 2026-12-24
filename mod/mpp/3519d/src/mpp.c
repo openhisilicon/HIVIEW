@@ -916,8 +916,16 @@ int gsf_mpp_venc_start(gsf_mpp_venc_t *venc)
   }
   if(vpss_grp == 0 /*|| vpss_grp == -1*/)
   {
-    extern hi_s32 sample_venc_set_debreath_effect(hi_venc_chn venc_chn, hi_bool enable);
-    sample_venc_set_debreath_effect(venc_chn, HI_TRUE);
+    if(venc_create_param.bitrate >= 4000)
+    {
+      //在编码压力很大且码率很低时会导致图像更加模糊
+      extern hi_s32 sample_venc_set_debreath_effect(hi_venc_chn venc_chn, hi_bool enable);
+      sample_venc_set_debreath_effect(venc_chn, HI_TRUE);
+    }
+    #if 0 //开启p帧帧内刷新功能[刷新时图像滚动], 需关闭去呼吸效应功能
+    extern hi_s32 sample_venc_set_intra_refresh(hi_venc_chn venc_chn, hi_venc_intra_refresh_mode intra_refresh_mode);
+    sample_venc_set_intra_refresh(venc_chn,  HI_VENC_INTRA_REFRESH_ROW);
+    #endif
   }
   printf("%s => venc_chn:%d, type:%d, vpss_grp:%d, vpss_chn:%d\n", __func__, venc_chn, venc_create_param.type, vpss_grp, vpss_chn);
   

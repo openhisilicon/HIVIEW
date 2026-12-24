@@ -591,14 +591,44 @@ hi_s32 sample_comm_venc_close_reencode(hi_venc_chn venc_chn)
 
     if (chn_attr.rc_attr.rc_mode == HI_VENC_RC_MODE_H264_ABR) {
         rc_param.h264_abr_param.max_reencode_times = 0;
+        #if 1 //maohw qp越小画质越好
+        rc_param.h264_abr_param.qpmap_en = 0;
+        rc_param.h264_abr_param.max_p_qp = 51 - 5;
+        rc_param.h264_abr_param.min_p_qp = 10;
+        rc_param.h264_abr_param.max_i_qp = 51 - 5;
+        rc_param.h264_abr_param.min_i_qp = 10;
+        #endif
     } else if (chn_attr.rc_attr.rc_mode == HI_VENC_RC_MODE_H264_CBR) {
         rc_param.h264_cbr_param.max_reencode_times = 0;
+        #if 1 //maohw qp越小画质越好
+        rc_param.h264_cbr_param.max_i_proportion  = 20;//max_i_proportion调整较小时 会导致I帧模糊 P帧清晰
+        rc_param.h264_cbr_param.min_i_proportion  = 1; //min_i_proportion被调整较大时 会导致I帧清晰 P帧模糊
+        rc_param.h264_cbr_param.max_i_qp = 51 - 5;
+        rc_param.h264_cbr_param.min_i_qp = 10;
+        rc_param.h264_cbr_param.max_qp =   51 - 5;
+        rc_param.h264_cbr_param.min_qp =   10;
+        #endif
     } else if (chn_attr.rc_attr.rc_mode == HI_VENC_RC_MODE_H264_VBR) {
         rc_param.h264_vbr_param.max_reencode_times = 0;
     } else if (chn_attr.rc_attr.rc_mode == HI_VENC_RC_MODE_H265_ABR) {
         rc_param.h265_abr_param.max_reencode_times = 0;
+        #if 1 //maohw qp越小画质越好
+        rc_param.h265_abr_param.qpmap_en = 0;
+        rc_param.h265_abr_param.max_p_qp = 51 - 5;
+        rc_param.h265_abr_param.min_p_qp = 10;
+        rc_param.h265_abr_param.max_i_qp = 51 - 5;
+        rc_param.h265_abr_param.min_i_qp = 10;
+        #endif
     } else if (chn_attr.rc_attr.rc_mode == HI_VENC_RC_MODE_H265_CBR) {
         rc_param.h265_cbr_param.max_reencode_times = 0;
+        #if 1 //maohw qp越小画质越好
+        rc_param.h265_cbr_param.max_i_proportion  = 20;//max_i_proportion调整较小时 会导致I帧模糊 P帧清晰
+        rc_param.h265_cbr_param.min_i_proportion  = 1; //min_i_proportion被调整较大时 会导致I帧清晰 P帧模糊
+        rc_param.h265_cbr_param.max_i_qp = 51 - 5;
+        rc_param.h265_cbr_param.min_i_qp = 10;
+        rc_param.h265_cbr_param.max_qp =   51 - 5;
+        rc_param.h265_cbr_param.min_qp =   10;
+        #endif
     } else if (chn_attr.rc_attr.rc_mode == HI_VENC_RC_MODE_H265_VBR) {
         rc_param.h265_vbr_param.max_reencode_times = 0;
     } else {
@@ -1100,6 +1130,13 @@ static hi_s32 sample_comm_venc_h264_param_init(hi_venc_chn_attr *chn_attr, sampl
     chn_attr->venc_attr.h264_attr.frame_buf_ratio = SAMPLE_FRAME_BUF_RATIO_MIN;
     if (rc_mode == SAMPLE_RC_ABR) {
         sample_comm_venc_h264_abr_param_init(chn_attr, gop, stats_time, frame_rate);
+        if(1) //maohw
+        {
+          chn_attr->rc_attr.h264_abr.src_frame_rate = (frame_rate > 30)?frame_rate:30; //vi
+          chn_attr->rc_attr.h264_abr.dst_frame_rate = frame_rate;//target
+          if(chn_param->bitrate > 0)
+            chn_attr->rc_attr.h264_abr.bit_rate = chn_param->bitrate;
+        }
     } else if (rc_mode == SAMPLE_RC_CBR) {
         sample_comm_venc_h264_cbr_param_init(chn_attr, gop, stats_time, frame_rate);
         if(1) //maohw
@@ -1109,10 +1146,15 @@ static hi_s32 sample_comm_venc_h264_param_init(hi_venc_chn_attr *chn_attr, sampl
           if(chn_param->bitrate > 0)
             chn_attr->rc_attr.h264_cbr.bit_rate = chn_param->bitrate;
         }  
-    } else if (rc_mode == SAMPLE_RC_FIXQP) {
-        sample_comm_venc_h264_fixqp_param_init(chn_attr, gop, frame_rate);
     } else if (rc_mode == SAMPLE_RC_VBR) {
         sample_comm_venc_h264_vbr_param_init(chn_attr, gop, stats_time, frame_rate);
+        if(1) //maohw
+        {
+          chn_attr->rc_attr.h264_vbr.src_frame_rate = (frame_rate > 30)?frame_rate:30; //vi
+          chn_attr->rc_attr.h264_vbr.dst_frame_rate = frame_rate;//target
+          if(chn_param->bitrate > 0)
+            chn_attr->rc_attr.h264_vbr.max_bit_rate = chn_param->bitrate;
+        }   
     } else if (rc_mode == SAMPLE_RC_AVBR) {
         sample_comm_venc_h264_avbr_param_init(chn_attr, gop, stats_time, frame_rate);
     } else if (rc_mode == SAMPLE_RC_CVBR) {
@@ -1121,6 +1163,8 @@ static hi_s32 sample_comm_venc_h264_param_init(hi_venc_chn_attr *chn_attr, sampl
         sample_comm_venc_h264_qvbr_param_init(chn_attr, gop, stats_time, frame_rate);
     } else if (rc_mode == SAMPLE_RC_QPMAP) {
         sample_comm_venc_h264_qpmap_param_init(chn_attr, gop, frame_rate, stats_time);
+    } else if (rc_mode == SAMPLE_RC_FIXQP) {
+        sample_comm_venc_h264_fixqp_param_init(chn_attr, gop, frame_rate);
     } else {
         sample_print("%s,%d,rc_mode(%d) not support\n", __FUNCTION__, __LINE__, rc_mode);
         return HI_FAILURE;
@@ -1141,6 +1185,13 @@ static hi_s32 sample_comm_venc_h265_param_init(hi_venc_chn_attr *chn_attr, sampl
     chn_attr->venc_attr.h265_attr.frame_buf_ratio = SAMPLE_FRAME_BUF_RATIO_MIN;
     if (rc_mode == SAMPLE_RC_ABR) {
         sample_comm_venc_h265_abr_param_init(chn_attr, gop, stats_time, frame_rate);
+        if(1) //maohw
+        {
+          chn_attr->rc_attr.h265_abr.src_frame_rate = (frame_rate > 30)?frame_rate:30; //vi
+          chn_attr->rc_attr.h265_abr.dst_frame_rate = frame_rate;//target
+          if(chn_param->bitrate > 0)
+            chn_attr->rc_attr.h265_abr.bit_rate = chn_param->bitrate;
+        }
     } else if (rc_mode == SAMPLE_RC_CBR) {
         sample_comm_venc_h265_cbr_param_init(chn_attr, gop, stats_time, frame_rate);
         if(1) //maohw
@@ -1149,11 +1200,16 @@ static hi_s32 sample_comm_venc_h265_param_init(hi_venc_chn_attr *chn_attr, sampl
           chn_attr->rc_attr.h265_cbr.dst_frame_rate = frame_rate;//target
           if(chn_param->bitrate > 0)
             chn_attr->rc_attr.h265_cbr.bit_rate = chn_param->bitrate;
-        }    
-    } else if (rc_mode == SAMPLE_RC_FIXQP) {
-        sample_comm_venc_h265_fixqp_param_init(chn_attr, gop, frame_rate);
+        }
     } else if (rc_mode == SAMPLE_RC_VBR) {
         sample_comm_venc_h265_vbr_param_init(chn_attr, gop, stats_time, frame_rate);
+        if(1) //maohw
+        {    
+          chn_attr->rc_attr.h265_vbr.src_frame_rate = (frame_rate > 30)?frame_rate:30; //vi
+          chn_attr->rc_attr.h265_vbr.dst_frame_rate = frame_rate;//target
+          if(chn_param->bitrate > 0)
+            chn_attr->rc_attr.h265_vbr.max_bit_rate = chn_param->bitrate;
+        }  
     } else if (rc_mode == SAMPLE_RC_AVBR) {
         sample_comm_venc_h265_avbr_param_init(chn_attr, gop, stats_time, frame_rate);
     } else if (rc_mode == SAMPLE_RC_CVBR) {
@@ -1162,6 +1218,8 @@ static hi_s32 sample_comm_venc_h265_param_init(hi_venc_chn_attr *chn_attr, sampl
         sample_comm_venc_h265_qvbr_param_init(chn_attr, gop, stats_time, frame_rate);
     } else if (rc_mode == SAMPLE_RC_QPMAP) {
         sample_comm_venc_h265_qpmap_param_init(chn_attr, gop, frame_rate, stats_time);
+    } else if (rc_mode == SAMPLE_RC_FIXQP) {
+        sample_comm_venc_h265_fixqp_param_init(chn_attr, gop, frame_rate);
     } else {
         sample_print("%s,%d,rc_mode(%d) not support\n", __FUNCTION__, __LINE__, rc_mode);
         return HI_FAILURE;
