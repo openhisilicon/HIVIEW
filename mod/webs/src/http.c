@@ -393,7 +393,6 @@ static void *send_thread_func(void *param) {
   return NULL;
 }
 
-struct mg_serve_http_opts s_http_server_opts;
 
 int webrtc_proc(struct mg_connection *nc, rtc_sess_t **rtc_sess, struct websocket_message *wm)
 {
@@ -495,10 +494,189 @@ int voice_send(unsigned char *buf,  int size)
   return nm_push_send_wait(voice_push, buf, size);
 }
 
+#define MAX_SESSIONS    8       // 支持最多 8 个浏览器/设备同时在线
+#define SESSION_TTL_SEC 3600    // 会话有效期（秒），活跃期间自动续期
+static char* ADMIN_USER = NULL; // 默认用户名
+static char* ADMIN_PASS = NULL; // 默认密码
+
+typedef struct {
+  char token[40];
+  time_t expire_mono;
+} session_t;
+
+static gsf_user_t g_userlist[8];
+static session_t s_sessions[MAX_SESSIONS];
+static pthread_mutex_t s_sess_lock = PTHREAD_MUTEX_INITIALIZER;
+struct mg_serve_http_opts s_http_server_opts;
+
+// 获取单调递增秒数（不受设备系统时间修改或 NTP 校时影响）
+static time_t get_mono_sec(void) {
+  struct timespec ts;
+  return (clock_gettime(CLOCK_MONOTONIC, &ts) == 0) ? ts.tv_sec : time(NULL);
+}
+
+// 生成 128-bit 加密级随机 Hex Token
+static void gen_token(char *buf, size_t len) {
+  unsigned char rnd[16] = {0};
+  FILE *f = fopen("/dev/urandom", "rb");
+  if (f != NULL) {
+    size_t n = fread(rnd, 1, sizeof(rnd), f);
+    fclose(f);
+    if (n == sizeof(rnd)) {
+      snprintf(buf, len,
+               "%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x",
+               rnd[0], rnd[1], rnd[2], rnd[3], rnd[4], rnd[5], rnd[6], rnd[7],
+               rnd[8], rnd[9], rnd[10], rnd[11], rnd[12], rnd[13], rnd[14], rnd[15]);
+      return;
+    }
+  }
+  struct timespec ts;
+  clock_gettime(CLOCK_REALTIME, &ts);
+  snprintf(buf, len, "%lx%lx%x", (unsigned long)ts.tv_sec, (unsigned long)ts.tv_nsec, rand());
+}
+
+// 线程安全：创建新会话（支持多浏览器同时在线，满员时淘汰最早过期的会话）
+static void session_create(char *out_token, size_t out_len) {
+  pthread_mutex_lock(&s_sess_lock);
+  time_t now = get_mono_sec();
+  int target = 0;
+  time_t min_exp = s_sessions[0].expire_mono;
+
+  for (int i = 0; i < MAX_SESSIONS; i++) {
+    if (s_sessions[i].token[0] == '\0' || s_sessions[i].expire_mono <= now) {
+      target = i;
+      break;
+    }
+    if (s_sessions[i].expire_mono < min_exp) {
+      min_exp = s_sessions[i].expire_mono;
+      target = i;
+    }
+  }
+  gen_token(s_sessions[target].token, sizeof(s_sessions[target].token));
+  s_sessions[target].expire_mono = now + SESSION_TTL_SEC;
+  snprintf(out_token, out_len, "%s", s_sessions[target].token);
+  pthread_mutex_unlock(&s_sess_lock);
+}
+
+// 线程安全：统一校验 Cookie（覆盖同端口所有页面跳转、静态资源、API 与 WSS 握手）
+static int session_auth(struct http_message *hm) {
+  
+  if(ADMIN_USER == NULL && ADMIN_PASS == NULL)
+  {
+    return 1;
+  }
+  
+  char token_buf[40] = {0};
+  char *token = token_buf;
+  struct mg_str *cookie = mg_get_http_header(hm, "Cookie");
+  if (cookie == NULL || mg_http_parse_header2(cookie, "token", &token, sizeof(token_buf)) <= 0) {
+    return 0;
+  }
+
+  int valid = 0;
+  pthread_mutex_lock(&s_sess_lock);
+  time_t now = get_mono_sec();
+  for (int i = 0; i < MAX_SESSIONS; i++) {
+    if (s_sessions[i].token[0] != '\0' && strcmp(s_sessions[i].token, token) == 0) {
+      if (s_sessions[i].expire_mono > now) {
+        s_sessions[i].expire_mono = now + SESSION_TTL_SEC; // 每次请求自动续期
+        valid = 1;
+      } else {
+        memset(&s_sessions[i], 0, sizeof(session_t));
+      }
+      break;
+    }
+  }
+  pthread_mutex_unlock(&s_sess_lock);
+  
+  if (token != token_buf) free(token);
+  return valid;
+}
+
+// 线程安全：销毁当前浏览器会话（退出登录）
+static void session_destroy(struct http_message *hm) {
+  char token_buf[40] = {0};
+  char *token = token_buf;
+  struct mg_str *cookie = mg_get_http_header(hm, "Cookie");
+  if (cookie != NULL && mg_http_parse_header2(cookie, "token", &token, sizeof(token_buf)) > 0) {
+    pthread_mutex_lock(&s_sess_lock);
+    for (int i = 0; i < MAX_SESSIONS; i++) {
+      if (strcmp(s_sessions[i].token, token) == 0) {
+        memset(&s_sessions[i], 0, sizeof(session_t));
+        break;
+      }
+    }
+    pthread_mutex_unlock(&s_sess_lock);
+  }
+  
+  if (token != token_buf) free(token);
+}
+
+static void send_json(struct mg_connection *nc, int code, const char *hdrs, const char *body) {
+  mg_printf(nc,
+            "HTTP/1.1 %d %s\r\n"
+            "Content-Type: application/json; charset=utf-8\r\n"
+            "Cache-Control: no-store\r\n%s"
+            "Content-Length: %d\r\n\r\n%s",
+            code, (code == 200 ? "OK" : "Unauthorized"),
+            (hdrs ? hdrs : ""), (int)strlen(body), body);
+}
+
+
+
+
 static void ev_handler(struct mg_connection *nc, int ev, void *p) {
   switch (ev) {
 
     case MG_EV_HTTP_REQUEST: {
+      
+      struct http_message *hm = (struct http_message *)p;
+      
+      // 3.1 白名单放行：登录页与图标（绝不弹系统原生框）
+      if (mg_vcmp(&hm->uri, "/login.html") == 0 || mg_vcmp(&hm->uri, "/favicon.ico") == 0) {
+        mg_serve_http(nc, hm, s_http_server_opts);
+        return;
+      }
+
+      // 3.2 登录接口：校验通过后下发 HttpOnly Cookie
+      if (mg_vcmp(&hm->uri, "/login") == 0) {
+        char user[32] = {0}, pass[32] = {0};
+        mg_get_http_var(&hm->body, "username", user, sizeof(user));
+        mg_get_http_var(&hm->body, "password", pass, sizeof(pass));
+
+        if (strcmp(user, ADMIN_USER) == 0 && strcmp(pass, ADMIN_PASS) == 0) {
+          char token[40] = {0};
+          char hdr[160];
+          session_create(token, sizeof(token));
+          snprintf(hdr, sizeof(hdr),
+                   "Set-Cookie: token=%s; Path=/; HttpOnly; SameSite=Lax\r\n", token);
+          send_json(nc, 200, hdr, "{\"code\":0,\"msg\":\"ok\"}");
+        } else {
+          send_json(nc, 401, NULL, "{\"code\":401,\"msg\":\"invalid credentials\"}");
+        }
+        return;
+      }
+
+      // 3.3 登出接口：清理服务端会话与浏览器 Cookie
+      if (mg_vcmp(&hm->uri, "/logout") == 0) {
+        session_destroy(hm);
+        send_json(nc, 200,
+                  "Set-Cookie: token=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax\r\n",
+                  "{\"code\":0}");
+        return;
+      }
+
+      // 3.4 全局权限守卫：未登录时 API 返回 401 JSON，页面跳转 302 到 login.html
+      if (!session_auth(hm)) {
+        struct mg_str *accept = mg_get_http_header(hm, "Accept");
+        if (accept != NULL && mg_strstr(*accept, mg_mk_str("text/html")) != NULL) {
+          mg_http_send_redirect(nc, 302, mg_mk_str("/login.html"), mg_mk_str(NULL));
+        } else {
+          send_json(nc, 401, NULL, "{\"code\":401,\"msg\":\"unauthorized\"}");
+        }
+      }
+      
+      // 3.5 已登录静态文件托管（index.html, js, css, 图片等）
       mg_serve_http(nc, p, s_http_server_opts);
       break;
     }
@@ -508,13 +686,20 @@ static void ev_handler(struct mg_connection *nc, int ev, void *p) {
       printf("MG_EV_WEBSOCKET_HANDSHAKE_REQUEST [%.*s], nc:%p, user_data:%p\n"
             , (int) hm->uri.len, hm->uri.p, nc, nc->user_data);
             
-      if(webs_cfg.auth)
+      if(webs_cfg.auth == 2)
+      {
         if (!mg_http_is_authorized(hm, hm->uri, s_http_server_opts.auth_domain, s_http_server_opts.global_auth_file,
                                  MG_AUTH_FLAG_IS_GLOBAL_PASS_FILE)) {
         printf("%s => MG_EV_WEBSOCKET_HANDSHAKE_REQUEST !mg_http_is_authorized\n", __func__);
         mg_http_send_digest_auth_request(nc, s_http_server_opts.auth_domain);
         return;
         }
+      }
+
+      if(!session_auth(hm)) {
+        mg_printf(nc, "HTTP/1.1 401 Unauthorized\r\nContent-Length: 0\r\n\r\n");
+        nc->flags |= MG_F_SEND_AND_CLOSE;
+      }
     
       if(!nc->user_data && !strncmp(hm->uri.p, "/flv", strlen("/flv")))
       {
@@ -736,7 +921,7 @@ void handle_upload(struct mg_connection *nc, int ev, void *p) {
       struct http_message *hm = (struct http_message *) p;
       printf("%s => [%.*s], nc:%p, user_data:%p\n"
             ,__func__, (int) hm->uri.len, hm->uri.p, nc, nc->user_data);
-      if(webs_cfg.auth)
+      if(webs_cfg.auth == 2)
         if (!mg_http_is_authorized(hm, hm->uri, s_http_server_opts.auth_domain, s_http_server_opts.global_auth_file,
                                  MG_AUTH_FLAG_IS_GLOBAL_PASS_FILE)) {
         mg_http_send_digest_auth_request(nc, s_http_server_opts.auth_domain);
@@ -864,7 +1049,7 @@ void handle_config(struct mg_connection *nc, int ev, void *pp)
   if(hm->query_string.len == 0)
     return;
 
-  if(webs_cfg.auth)
+  if(webs_cfg.auth == 2)
     if (!mg_http_is_authorized(hm, hm->uri, s_http_server_opts.auth_domain, s_http_server_opts.global_auth_file,
                              MG_AUTH_FLAG_IS_GLOBAL_PASS_FILE)) {
     mg_http_send_digest_auth_request(nc, s_http_server_opts.auth_domain);
@@ -948,7 +1133,7 @@ void handle_snap(struct mg_connection *nc, int ev, void *pp)
   if(hm->query_string.len == 0)
     return;
   
-  if(webs_cfg.auth)
+  if(webs_cfg.auth == 2)
     if (!mg_http_is_authorized(hm, hm->uri, s_http_server_opts.auth_domain, s_http_server_opts.global_auth_file,
                              MG_AUTH_FLAG_IS_GLOBAL_PASS_FILE)) {
     mg_http_send_digest_auth_request(nc, s_http_server_opts.auth_domain);
@@ -1219,19 +1404,30 @@ static void* ws_task(void* parm)
  
   if(webs_cfg.auth)
   {
-    s_http_server_opts.auth_domain = "MyRealm";
-    s_http_server_opts.global_auth_file = auth_file;
+    getuser(g_userlist, 8);
     
-    gsf_user_t userlist[8];
-    memset(userlist, 0, sizeof(userlist));
-    getuser(userlist, 8);
-    //only admin user for test;
-    if(strstr(userlist[0].name, "admin"))
+    if(webs_cfg.auth == 2)
     {
-      char cmdstr[256] = {0};
-      sprintf(cmdstr, "printf %s:MyRealm: > %s;printf %s:MyRealm:%s | md5sum | awk '{print $1}' >> %s;"
-                      , userlist[0].name, auth_file, userlist[0].name, userlist[0].pwd, auth_file);
-      system(cmdstr);
+      s_http_server_opts.auth_domain = "MyRealm";
+      s_http_server_opts.global_auth_file = auth_file;
+      
+      //only admin user for test;
+      if(strstr(g_userlist[0].name, "admin"))
+      {
+        char cmdstr[256] = {0};
+        sprintf(cmdstr, "printf %s:MyRealm: > %s;printf %s:MyRealm:%s | md5sum | awk '{print $1}' >> %s;"
+                        , g_userlist[0].name, auth_file, g_userlist[0].name, g_userlist[0].pwd, auth_file);
+        system(cmdstr);
+      }
+    }
+    else if(webs_cfg.auth == 1)
+    {
+      //only admin user for test;
+      if(strstr(g_userlist[0].name, "admin"))
+      {
+        ADMIN_USER = g_userlist[0].name;
+        ADMIN_PASS = g_userlist[0].pwd;
+      }
     }
   }
 

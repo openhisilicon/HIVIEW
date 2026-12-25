@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>系统登录</title>
+<style>
+  body { margin: 0; height: 100vh; display: flex; justify-content: center; align-items: center; background: #f0f2f5; font-family: sans-serif; }
+  .card { background: #fff; padding: 32px; border-radius: 8px; box-shadow: 0 4px 12px rgba(0,0,0,0.1); width: 300px; }
+  h2 { margin: 0 0 20px; text-align: center; font-size: 20px; color: #333; }
+  input { width: 100%; padding: 10px; margin-bottom: 14px; border: 1px solid #d9d9d9; border-radius: 4px; box-sizing: border-box; }
+  button { width: 100%; padding: 10px; background: #1677ff; color: #fff; border: none; border-radius: 4px; font-size: 15px; cursor: pointer; }
+  button:disabled { background: #91caff; cursor: not-allowed; }
+  .msg { margin-top: 10px; font-size: 13px; color: #ff4d4f; text-align: center; min-height: 18px; }
+</style>
+</head>
+<body>
+<div class="card">
+  <h2>设备管理登录</h2>
+  <form id="form">
+    <input type="text" id="user" placeholder="用户名" required autocomplete="username">
+    <input type="password" id="pass" placeholder="密码" autocomplete="current-password">
+    <button type="submit" id="btn">登 录</button>
+    <div class="msg" id="msg"></div>
+  </form>
+</div>
+<script>
+document.getElementById('form').onsubmit = async (e) => {
+  e.preventDefault();
+  const btn = document.getElementById('btn');
+  const msg = document.getElementById('msg');
+  btn.disabled = true;
+  msg.textContent = '';
+
+  try {
+    const body = new URLSearchParams({
+      username: document.getElementById('user').value.trim(),
+      password: document.getElementById('pass').value
+    });
+
+    const res = await fetch('/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: body.toString(),
+      credentials: 'same-origin'
+    });
+
+    if (res.ok) {
+      window.location.href = '/w2ui/index.html';
+    } else {
+      msg.textContent = '用户名或密码错误';
+    }
+  } catch (err) {
+    msg.textContent = '网络请求异常';
+  } finally {
+    btn.disabled = false;
+  }
+};
+</script>
+</body>
+</html>
