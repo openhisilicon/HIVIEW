@@ -622,13 +622,11 @@ int gsf_mpp_uvc_release(int ViPipe, int ViChn, VIDEO_FRAME_INFO_S *pstFrameInfo)
 
 
 
-//from sample_af.c;
-extern int sample_af_main(gsf_mpp_af_t *af);
-
 
 int gsf_mpp_af_start(gsf_mpp_af_t *af)
 {
-  return sample_af_main(af);
+  printf("sample_af_main is removed.\n");
+  return -1;
 }
 
 //vpss;

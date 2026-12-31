@@ -4,28 +4,27 @@
 #include <termios.h>
 #include "fw/comm/inc/serial.h"
 #include "cfg.h"
+#include "lens_uart.h"
 #include "lens.h"
 #include "mpp.h"
 #include "fw/libaf/inc/af_ptz.h"
 
-#define DEBUG 0
-#define SUM6(buf) do{buf[6] = (buf[1]+buf[2]+buf[3]+buf[4]+buf[5])&0xFF;}while(0)
+#define DEBUG_SEND 0
+#define DEBUG_RECV 1
+
 extern int dzoom_plus;
 
 static int _sensor_flag = 0;
 static int _flash_emmc  = 0;
 
 enum {
-  LENS_UART_LDM = 0,
-  LENS_UART_ZYS = 1
-}; static int _uart_type = LENS_UART_LDM;//LENS_UART_ZYS;//LENS_UART_LDM;
-
-enum {
-  LENS_TYPE_UART,  // 0: fixed-lens & uart-zoom
+  LENS_TYPE_NONE,  // 0: fixed-lens & uart-zoom
   LENS_TYPE_SONY,  // 1: sony-zoom
   LENS_TYPE_GPIO,  // 2: computar
   LENS_TYPE_HIVIEW,// 3: hiview-zoom
-}; static int _lens_type = LENS_TYPE_UART;
+  LENS_TYPE_T0 = 4,// LENS_UART_T0
+  LENS_TYPE_T1 = 5,// LENS_UART_T1
+}; static int _lens_type = LENS_TYPE_NONE;
 
 enum {
   IRCUT_TYPE_MANUAL, //0: manual
@@ -300,6 +299,15 @@ static int cds_cb(int ViPipe, void* uargs)
   return value;
 }
 
+
+static int lens_uart_cb(int ch, int cmd, void* args)
+{
+  double zpos = (int)(td_uintptr_t)args;
+  printf("ch:%d, cmd:%d, zpos:%0.1f\n", ch, cmd, zpos/10);
+  return 0;
+}
+
+
 int lens19d_lens_ircut(int ch, int dayNight)
 {
   if(!_sensor_flag)
@@ -328,56 +336,19 @@ int lens19d_uart_write(int ch, unsigned char *buf, int size)
 
   if(serial_fd[ch] > 0)
   {
+    #if DEBUG_SEND
     struct timespec ts1;  
     clock_gettime(CLOCK_MONOTONIC, &ts1);
+    #endif
     
     ret = write(serial_fd[ch], buf, size);
-    #if DEBUG
+    #if DEBUG_SEND
     printf("ch:%d, ret:%d, ms:%u, buf[%02X %02X %02X %02X %02X %02X %02X %02X]\n"
         , ch, ret, (ts1.tv_sec*1000 + ts1.tv_nsec/1000000)
         , buf[0], buf[1], buf[2], buf[3], buf[4], buf[5], buf[6], buf[7]);
     #endif
 	}
 	return ret;
-}
-
-static int af_cb(HI_U32 Fv1, HI_U32 Fv2, HI_U32 Gain, void* uargs)
-{
-  unsigned char buf[8];
-
-  if(_uart_type == LENS_UART_LDM)
-  {
-    HI_U32 Fv = Fv1 + Fv2;   
-    //FV: A5 + 4字节AF数据高位在前 + 2字节增益(模拟增益)+ 1字节颜色(彩色/黑白)
-    buf[0] = 0xa5;
-    buf[1] = (Fv >> 24) & 0xFF;	
-    buf[2] = (Fv >> 16) & 0xFF;
-    buf[3] = (Fv >> 8) & 0xFF;
-    buf[4] = Fv & 0xFF;
-
-    buf[5] = (Gain >> 8) & 0xFF;
-    buf[6] = Gain & 0xFF;
-
-    buf[7] = _dayNight; //彩色是0 黑白是1
-
-    int ret = gsf_uart_write(0, buf, 8);
-  }
-  else 
-  {
-    //{0xFF,0xAF,AFD1高8位,AFD2低8位, 0灭/1红外/2白光, 0-100灯亮度,sum}
-    //AFD = (FV >> xxx), 确保AFD数据不溢出(16bit最高位为0)
-    HI_U32 Fv = Fv2;
-    buf[0] = 0xFF;
-    buf[1] = 0xAF;
-    buf[2] = (Fv >> 8) & 0xFF; //打印测试是否溢出
-    buf[3] = (Fv >> 0) & 0xFF;  //打印测试是否溢出
-    buf[4] = 0x00;
-    buf[5] = 0x00;
-    SUM6(buf);
-    int ret = gsf_uart_write(0, buf, 7);
-    //printf("Fv:%08d (Fv1:%08d, Fv2:%08d)\n", (buf[2] << 8) | (buf[3]), Fv1, Fv2);
-  }
-  return 0;
 }
 
 int lens19d_lens_start(int ch, char *ttyAMA)
@@ -414,12 +385,7 @@ int lens19d_lens_start(int ch, char *ttyAMA)
   }
   else
   {
-    int baudrate = (_uart_type == LENS_UART_LDM)?115200:9600;
-      
-    if(gsf_uart_open(0, ttyAMA, baudrate) < 0)
-    {  
-      printf("open error ttyAMA:[%s]\n", ttyAMA);
-    }
+    lens_uart_start(ch, _lens_type, ttyAMA, lens_uart_cb);
   }
   
   printf("%s => _sensor_flag:%d\n", __func__, _sensor_flag);
@@ -438,21 +404,7 @@ int lens19d_lens_start(int ch, char *ttyAMA)
     gsf_mpp_ir_t ir = {.cds = cds_cb, .cb = ir_cb};
     ret = gsf_mpp_isp_ctl(0, GSF_MPP_ISP_CTL_IR, &ir);
   }
-
-  if(ch < 0 || _lens_type == LENS_TYPE_HIVIEW)
-  {
-    printf("LENS_TYPE_HIVIEW DISABLE gsf_mpp_af_start()\n");
-  	return 0;
-  }
-  
-  gsf_mpp_af_t af = {
-      .ViPipe = ch,
-      .uargs = (void*)(uintptr_t)_uart_type, //af_alg;
-      .cb = af_cb,
-  };
-  
-  printf("%s => gsf_mpp_af_start(ch:%d, af_alg:%d)\n", __func__, ch, _uart_type);
-  return gsf_mpp_af_start(&af);
+  return ret;
 }
 
 
@@ -513,16 +465,7 @@ int lens19d_lens_stop(int ch)
   }
   else 
   {
-    if(_uart_type == LENS_UART_LDM)
-    {  
-      unsigned char buf[8] = {0xc5,0x00,0x00,0x00,0x00,0x00,0x00,0x5c}; SUM6(buf);
-      ret = gsf_uart_write(0, buf, 8);
-    }
-    else 
-    {
-      unsigned char buf[7] = {0xff,0x01,0x00,0x00,0x00,0x00,0x01}; SUM6(buf);
-      ret = gsf_uart_write(0, buf, 7);
-    }
+    lens_uart_stop(ch);
   }
   return 0;
 }
@@ -580,26 +523,7 @@ int lens19d_lens_zoom(int ch,  int dir, int speed)
   }
   else 
   {
-    if(_uart_type == LENS_UART_LDM)
-    {  
-    	// 派尔高D协议开始字节FF换成C5,最后补充一个字节5C组成8个字节
-      unsigned char add[8] = {0xc5,0x00,0x00,0x20,0x00,0x00,0x00,0x5c}; SUM6(add);
-      unsigned char sub[8] = {0xc5,0x00,0x00,0x40,0x00,0x00,0x00,0x5c}; SUM6(sub);
-      unsigned char *buf = (dir)?add:sub;
-      ret = gsf_uart_write(0, buf, 8);
-    }
-    else 
-    {
-      //{0xff,0x01,0x02,0x00,0x00,0x00,0x03}//光圈小
-      //{0xff,0x01,0x04,0x00,0x00,0x00,0x05}//光圈大
-      //{0xff,0x01,0x00,0x25,0x00,speed,sum}//变倍速度 4x speed 0-4 慢-快
-      //{0xff,0x01,0x00,0x20,0x00,0x00,0x21}//变倍短
-      //{0xff,0x01,0x00,0x40,0x00,0x00,0x41}//变倍长
-      unsigned char add[7] = {0xff,0x01,0x00,0x20,0x00,0x00,0x21}; SUM6(add);
-      unsigned char sub[7] = {0xff,0x01,0x00,0x40,0x00,0x00,0x41}; SUM6(sub);
-      unsigned char *buf = (dir)?add:sub;
-      ret = gsf_uart_write(0, buf, 7);
-    }
+    lens_uart_zoom(ch,  dir, speed);
   }
   return 0;
 }
@@ -650,22 +574,7 @@ int lens19d_lens_focus(int ch, int dir, int speed)
   }
   else 
   {
-    if(_uart_type == LENS_UART_LDM)
-    {  
-    	// 派尔高D协议开始字节FF换成C5,最后补充一个字节5C组成8个字节
-      unsigned char add[8] = {0xc5,0x00,0x01,0x00,0x00,0x00,0x00,0x5c}; SUM6(add);
-      unsigned char sub[8] = {0xc5,0x00,0x00,0x80,0x00,0x00,0x00,0x5c}; SUM6(sub);
-      unsigned char *buf = (dir)?add:sub;
-      ret = gsf_uart_write(0, buf, 8);
-    }
-    else 
-    {
-      unsigned char add[7] = {0xff,0x01,0x01,0x00,0x00,0x00,0x02}; SUM6(add);
-      unsigned char sub[7] = {0xff,0x01,0x00,0x80,0x00,0x00,0x81}; SUM6(sub);
-      unsigned char *buf = (dir)?add:sub;
-      ret = gsf_uart_write(0, buf, 7);
-    }
-
+    lens_uart_focus(ch,  dir, speed);
   }
   return 0;
 }
@@ -680,13 +589,7 @@ int lens19d_lens_cal(int ch)
   }  
   else
   {
-    if(_uart_type == LENS_UART_LDM)
-    {  
-      unsigned char buf[8] = {0xc5,0x00,0x00,0x07,0x00,250,0x00,0x5c}; SUM6(buf);
-      int ret = gsf_uart_write(0, buf, 8);
-      usleep(100*1000);
-      ret |= gsf_uart_write(0, buf, 8);
-    }
+    lens_uart_ctl(ch, LENS_UART_CMD_CAL, (void*)-1);
   }
   return 0;
 }
@@ -722,54 +625,6 @@ int lens19d_uart_open(int ch, char *ttyAMA, int baudrate)
   printf("baudrate:%d\n", baudrate);
   return pthread_create(&serial_tid, NULL, serial_task, (void*)(uintptr_t)ch);
 }
-
-static void* serial_task_zys(void *parm)
-{
-  //倍数返回信息方式1
-  //{0xff,0x0d,0x00,0x07,0x00,0x01,0x15,}//倍数1 校验和不含数据头0xff
-  //{0xff,0x0d,0x00,0x07,0x00,0x02,0x16,}//倍数2 校验和不含数据头0xff
-
-  return NULL;
-}
-
-static void* serial_task_ldm(void *parm)
-{
-  int ret = 0;
-  unsigned short cmd = 0;
-  unsigned char buf[4+256] = {0};
-  int ch = (int)(uintptr_t)parm;
-  
-  while(serial_fd[ch] > 0)
-  {
-    //OSD: 0xEF 0x01 0x00 len 0x00(foreground) 0x02(index) row col char0~charN
-    buf[0] = buf[1] = buf[2] = buf[3] = 0;
-    ret = read(serial_fd[ch], buf, 4);
-    if(buf[0] != 0xef || buf[1] != 0x01 || buf[2] != 0x00)
-    {
-      #if DEBUG
-      printf("err hdr ch:%d, ret:%d, buf[%02X %02X %02X %02X]\n"
-          , ch, ret, buf[0], buf[1], buf[2], buf[3]);
-      #endif
-      usleep(10);
-      continue;
-    }
-    
-    ret += read(serial_fd[ch], &buf[4], buf[3]);
-    #if DEBUG
-    int i = 0;
-    unsigned char bufstr[sizeof(buf)*3] = {0};
-    for(i = 0; i < ret && i < sizeof(buf); i++)
-    {
-      char token[4];
-      sprintf(token, "%02X ", buf[i]);
-      strcat(bufstr, token);
-    }
-    printf("ok read ch:%d, ret:%d, buf[%s]\n", ch, ret, bufstr);
-    #endif
-  }
-  return NULL;
-}
-
 
 static void* serial_task_ptz(void *parm)
 {
@@ -807,7 +662,7 @@ HEAD:
     }
     if(ret < 0 || buf[0] != 0x55 || buf[1] != 0xAA || buf[2] == 0)
     {
-      #if DEBUG
+      #if DEBUG_RECV
       printf("err hdr ch:%d, ret:%d, buf[%02X %02X %02X]\n", ch, ret, buf[0], buf[1], buf[2]);
       #endif
       usleep(10);
@@ -826,7 +681,7 @@ BODY:
        ret += r;
     }
 
-    #if DEBUG
+    #if DEBUG_RECV
     int i = 0;
     unsigned char bufstr[sizeof(buf)*3] = {0};
     for(i = 0; i < ret && i < sizeof(buf); i++)
@@ -861,11 +716,9 @@ static void* serial_task(void *parm)
   if(ch == 0)
   {
     if(_lens_type == LENS_TYPE_HIVIEW)
+    {  
       return serial_task_ptz(parm);
-    else if(_uart_type == LENS_UART_LDM)
-      return serial_task_ldm(parm);
-    else 
-      return serial_task_zys(parm);
+    }
   }
   else 
   {
